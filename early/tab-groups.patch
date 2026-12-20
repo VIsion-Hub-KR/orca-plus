@@ -1,0 +1,319 @@
+diff --git a/src/renderer/src/components/settings/shortcuts/keybinding-title-copy.ts b/src/renderer/src/components/settings/shortcuts/keybinding-title-copy.ts
+index f3f605a0e6dfe74f39b3d44d207a29c9235aed96..f921de20aa5f7aaa556f0866091718c02acfdf64 100644
+--- a/src/renderer/src/components/settings/shortcuts/keybinding-title-copy.ts
++++ b/src/renderer/src/components/settings/shortcuts/keybinding-title-copy.ts
+@@ -76,6 +76,8 @@ const STATIC_TITLE_COPY = {
+   'tab.close': () => translate('keybindings.title.tabClose', 'Close active tab'),
+   'tab.closeAll': () => translate('keybindings.title.tabCloseAll', 'Close all editor tabs'),
+   'tab.rename': () => translate('keybindings.title.tabRename', 'Rename active tab'),
++  'tab.equalizeGroupWidths': () =>
++    translate('keybindings.title.tabEqualizeGroupWidths', 'Equalize tab group widths'),
+   'tab.reopenClosed': () => translate('keybindings.title.tabReopenClosed', 'Reopen closed tab'),
+   'tab.moveLeft': () => translate('keybindings.title.tabMoveLeft', 'Move active tab left'),
+   'tab.moveRight': () => translate('keybindings.title.tabMoveRight', 'Move active tab right'),
+diff --git a/src/renderer/src/hooks/app-commands/global-keybinding-fast-path.ts b/src/renderer/src/hooks/app-commands/global-keybinding-fast-path.ts
+index 81028d3780ed99e05bbeb452d0d7e3fc7a6805f3..ce108f76c9f2b77df6bcd850d2738f6a2f4f1023 100644
+--- a/src/renderer/src/hooks/app-commands/global-keybinding-fast-path.ts
++++ b/src/renderer/src/hooks/app-commands/global-keybinding-fast-path.ts
+@@ -12,6 +12,7 @@ import type { ShortcutDispatchInput } from '../../lib/app-commands/app-command-h
+ 
+ export const DEFERRED_APP_ACTIONS_WITH_PLUGINS: readonly KeybindingActionId[] = [
+   'sidebar.childWorkspaces.toggle',
++  'tab.equalizeGroupWidths',
+   'view.plugins',
+   ...PLUGIN_COMMAND_ALIAS_ACTION_IDS
+ ]
+diff --git a/src/renderer/src/lib/app-commands/app-command-handlers.ts b/src/renderer/src/lib/app-commands/app-command-handlers.ts
+index e4827e19739461edf164b8ed69a4c5b7189f1345..8755e2f4467cd55f2c3ed1c9ed6eaa5effbb3851 100644
+--- a/src/renderer/src/lib/app-commands/app-command-handlers.ts
++++ b/src/renderer/src/lib/app-commands/app-command-handlers.ts
+@@ -15,7 +15,6 @@ import {
+   getRenderedLineageChipKeys,
+   resolveChildWorkspacesToggleGroupKey
+ } from '../../components/sidebar/workspace-card/identity/child-workspaces-toggle-target'
+-import { requestTerminalTabRename } from '../../components/tab-bar/terminal-tabs/terminal-tab-rename-request'
+ import { useAppStore } from '../../store/index'
+ import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
+ import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
+@@ -23,8 +22,8 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
+ import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
+ import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
+ import { openPluginsFromShortcut } from '@/components/app-rail/open-plugins-shortcut'
+-import { resolveActiveTabRenameTarget } from './active-tab-rename-target'
+ import { createPluginsSettingsShortcutHandler } from './plugin-settings-shortcut-handler'
++import { tabShortcutHandlers } from './tab-shortcut-handlers'
+ import type {
+   KeybindingActionId,
+   KeybindingContext,
+@@ -211,20 +210,7 @@ export function createAppCommandHandlers(
+         return claim('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
+       }
+     ],
+-    [
+-      'tab.rename',
+-      () => {
+-        if (!workspaceChromeActive || floatingWorkspaceFocused) {
+-          return false
+-        }
+-        // Resolve both terminal and structured-chat rename targets; a terminal-only gate silently ignores chat.
+-        const tabId = resolveActiveTabRenameTarget(activeWorktreeId, useAppStore.getState())
+-        if (!tabId) {
+-          return false
+-        }
+-        return claim('tab.rename', () => requestTerminalTabRename(tabId))
+-      }
+-    ],
++    ...tabShortcutHandlers(state, floatingWorkspaceFocused, claim),
+     [
+       'workspace.rename',
+       () => {
+diff --git a/src/renderer/src/lib/app-commands/tab-shortcut-handlers.ts b/src/renderer/src/lib/app-commands/tab-shortcut-handlers.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7730ef397d43a3017323cf6564465713bf6335da
+--- /dev/null
++++ b/src/renderer/src/lib/app-commands/tab-shortcut-handlers.ts
+@@ -0,0 +1,41 @@
++import type { KeybindingActionId } from '../../../../shared/keybindings/types'
++import { requestTerminalTabRename } from '@/components/tab-bar/terminal-tabs/terminal-tab-rename-request'
++import { equalizeGroupWidthsThroughLayoutOwner } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
++import { useAppStore } from '@/store/index'
++import { resolveActiveTabRenameTarget } from './active-tab-rename-target'
++import type { AppShortcutState } from './app-command-handlers'
++
++export function tabShortcutHandlers(
++  { activeWorktreeId, workspaceChromeActive }: AppShortcutState,
++  floatingWorkspaceFocused: boolean,
++  claim: (actionId: KeybindingActionId, run: () => void) => boolean
++): [KeybindingActionId, () => boolean][] {
++  const workspaceFocused = workspaceChromeActive && !floatingWorkspaceFocused
++  return [
++    [
++      'tab.rename',
++      () => {
++        if (!workspaceFocused) {
++          return false
++        }
++        const tabId = resolveActiveTabRenameTarget(activeWorktreeId, useAppStore.getState())
++        return tabId ? claim('tab.rename', () => requestTerminalTabRename(tabId)) : false
++      }
++    ],
++    [
++      'tab.equalizeGroupWidths',
++      () => {
++        if (!workspaceFocused || !activeWorktreeId) {
++          return false
++        }
++        const { activeModal, layoutByWorktree } = useAppStore.getState()
++        if (activeModal !== 'none' || layoutByWorktree[activeWorktreeId]?.type !== 'split') {
++          return false
++        }
++        return claim('tab.equalizeGroupWidths', () =>
++          equalizeGroupWidthsThroughLayoutOwner(activeWorktreeId)
++        )
++      }
++    ]
++  ]
++}
+diff --git a/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts b/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts
+index ffc37bde07aad92cae5a8656e6069d10a6e22b01..103e1f3671b5ed6c1af5ebf0f1e7e9a20c6993ea 100644
+--- a/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts
++++ b/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts
+@@ -12,7 +12,11 @@ import {
+ } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
+ import { tabSelectionKey } from '@/store/slices/tabs/moved-tab-selection'
+ import { layoutFramesFlowing } from '@/runtime/workspace-layout/frames/layout-frame-position'
+-import { splitRatioIntentAt } from '../../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
++import {
++  changedSplitRatios,
++  splitRatioIntentAt,
++  type SplitRatioIntent
++} from '../../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
+ import { serverTabCount } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
+ import { tabOrderAnchor } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+ 
+@@ -188,11 +192,25 @@ export function setGroupRatioThroughLayoutOwner(
+   // Send split identity with the ratio so main refuses it if this path now names another split.
+   const intent = layout && splitRatioIntentAt(layout, nodePath, ratio)
+   if (intent && layout !== state.layoutByWorktree[worktreeId]) {
+-    const keep = (): void => {}
+-    sendLayoutCommandToOwner(
+-      worktreeId,
+-      { type: 'setGroupRatios', ratios: [intent] },
+-      { apply: keep, asToday: keep, drawn: true }
+-    )
++    persistDrawnGroupRatios(worktreeId, [intent])
+   }
+ }
++
++export function equalizeGroupWidthsThroughLayoutOwner(worktreeId: string): void {
++  const state = useAppStore.getState()
++  const before = state.layoutByWorktree[worktreeId]
++  state.equalizeTabGroupWidths(worktreeId)
++  const after = useAppStore.getState().layoutByWorktree[worktreeId]
++  if (before && after && before !== after) {
++    persistDrawnGroupRatios(worktreeId, changedSplitRatios(before, after))
++  }
++}
++
++function persistDrawnGroupRatios(worktreeId: string, ratios: SplitRatioIntent[]): void {
++  const keep = (): void => {}
++  sendLayoutCommandToOwner(
++    worktreeId,
++    { type: 'setGroupRatios', ratios },
++    { apply: keep, asToday: keep, drawn: true }
++  )
++}
+diff --git a/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts b/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts
+index e82533e1f10666b591b676b6dcc617845b6fa4bf..5cbc1dc68c7ea18b39b075fca9964557ce1d962f 100644
+--- a/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts
++++ b/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts
+@@ -185,6 +185,7 @@ export type TabsSlice = {
+     }
+   ) => boolean
+   setTabGroupSplitRatio: (worktreeId: string, nodePath: string, ratio: number) => void
++  equalizeTabGroupWidths: (worktreeId: string) => void
+   /** Selects the hovered tab while a drag is in flight; restored from the drag-start snapshot. */
+   previewDragActiveTab: (args: {
+     worktreeId: string
+diff --git a/src/renderer/src/store/slices/tabs/tabs-split-ratio-actions.ts b/src/renderer/src/store/slices/tabs/tabs-split-ratio-actions.ts
+index be8b07dfa6aa6bde7e864b5b578c122dde90ab3b..0fd0b4596e0df60e1d0e32685233793f69101984 100644
+--- a/src/renderer/src/store/slices/tabs/tabs-split-ratio-actions.ts
++++ b/src/renderer/src/store/slices/tabs/tabs-split-ratio-actions.ts
+@@ -1,40 +1,43 @@
+ import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+ import type { TabsSlice, TabsSliceSet } from './tabs-slice-contract'
+-import { updateSplitRatio } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
++import {
++  equalizeTabGroupWidths,
++  updateSplitRatio
++} from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+ import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
+ 
+ export function createTabsSplitRatioActions(
+   set: TabsSliceSet
+-): Pick<TabsSlice, 'setTabGroupSplitRatio'> {
++): Pick<TabsSlice, 'setTabGroupSplitRatio' | 'equalizeTabGroupWidths'> {
++  const updateLayout = (
++    worktreeId: string,
++    update: (layout: TabGroupLayoutNode) => TabGroupLayoutNode
++  ): void => {
++    set((state) => {
++      const current = state.layoutByWorktree[worktreeId]
++      const next = current && update(current)
++      // No-op ratios must preserve root identity to avoid waking every subscriber (STA-3328).
++      return !next || next === current
++        ? state
++        : { layoutByWorktree: replaceRecordEntries(state.layoutByWorktree, [[worktreeId, next]]) }
++    })
++  }
++
+   return {
++    equalizeTabGroupWidths: (worktreeId) => updateLayout(worktreeId, equalizeTabGroupWidths),
+     setTabGroupSplitRatio: (worktreeId, nodePath, ratio) => {
+-      set((state) => {
+-        const currentLayout = state.layoutByWorktree[worktreeId]
+-        if (!currentLayout) {
+-          return state
+-        }
+-        // No-op ratios must preserve root identity to avoid waking every subscriber (STA-3328).
+-        let targetNode: TabGroupLayoutNode | undefined = currentLayout
+-        for (const segment of nodePath.length > 0 ? nodePath.split('.') : []) {
+-          targetNode =
+-            targetNode &&
+-            targetNode.type === 'split' &&
+-            (segment === 'first' || segment === 'second')
+-              ? targetNode[segment]
++      updateLayout(worktreeId, (current) => {
++        const segments = nodePath ? nodePath.split('.') : []
++        let target: TabGroupLayoutNode | undefined = current
++        for (const segment of segments) {
++          target =
++            target?.type === 'split' && (segment === 'first' || segment === 'second')
++              ? target[segment]
+               : undefined
+         }
+-        if (!targetNode || targetNode.type !== 'split' || (targetNode.ratio ?? 0.5) === ratio) {
+-          return state
+-        }
+-        return {
+-          // Why: split ratios belong to the tab-group model (not transient UI), so persist them for restores and multi-step group ops.
+-          layoutByWorktree: replaceRecordEntries(state.layoutByWorktree, [
+-            [
+-              worktreeId,
+-              updateSplitRatio(currentLayout, nodePath.length > 0 ? nodePath.split('.') : [], ratio)
+-            ]
+-          ])
+-        }
++        return target?.type === 'split' && (target.ratio ?? 0.5) !== ratio
++          ? updateSplitRatio(current, segments, ratio)
++          : current
+       })
+     }
+   }
+diff --git a/src/shared/keybindings/definitions-core-4.ts b/src/shared/keybindings/definitions-core-4.ts
+index 9b157787c187ed013cb74467f076029b2d536e94..f615379e8911370bd39c9884add2259b5bc96d27 100644
+--- a/src/shared/keybindings/definitions-core-4.ts
++++ b/src/shared/keybindings/definitions-core-4.ts
+@@ -4,6 +4,15 @@ import { platformBindings } from './definitions-support'
+ const WINDOWS_LINUX_TOGGLE_BINDINGS = ['Mod+Shift+F11', 'Mod+Shift+J']
+ 
+ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
++  {
++    id: 'tab.equalizeGroupWidths',
++    title: 'Equalize Tab Group Widths',
++    group: 'Tabs',
++    scope: 'tabs',
++    searchKeywords: ['shortcut', 'tab', 'group', 'split', 'equalize', 'width'],
++    defaultBindings: platformBindings(['Mod+Alt+E']),
++    allowInTerminal: true
++  },
+   {
+     id: 'terminal.focusPreviousPane',
+     title: 'Focus previous pane',
+diff --git a/src/shared/keybindings/types.ts b/src/shared/keybindings/types.ts
+index 82b59fc236bb1c60f4c7db4aee89d29cd0e0406d..35fb7076c7fae3080c27fe93e1b51f65aadcccb0 100644
+--- a/src/shared/keybindings/types.ts
++++ b/src/shared/keybindings/types.ts
+@@ -73,6 +73,7 @@ export type KeybindingActionId =
+   | 'tab.close'
+   | 'tab.closeAll'
+   | 'tab.rename'
++  | 'tab.equalizeGroupWidths'
+   | 'tab.reopenClosed'
+   | 'tab.moveLeft'
+   | 'tab.moveRight'
+diff --git a/src/shared/workspace-layout/tab-groups/tab-group-layout-tree.ts b/src/shared/workspace-layout/tab-groups/tab-group-layout-tree.ts
+index 5cd83725fd371db46104062b3a52b389601d6372..d13feddb7f1bac449b568d2aa59946b94505fb8c 100644
+--- a/src/shared/workspace-layout/tab-groups/tab-group-layout-tree.ts
++++ b/src/shared/workspace-layout/tab-groups/tab-group-layout-tree.ts
+@@ -53,6 +53,30 @@ export function updateSplitRatio(
+   return root
+ }
+ 
++/** Equal widths within every horizontal run; a vertical split occupies one column. */
++export function equalizeTabGroupWidths(root: TabGroupLayoutNode): TabGroupLayoutNode {
++  function equalize(node: TabGroupLayoutNode): { layout: TabGroupLayoutNode; columns: number } {
++    if (node.type === 'leaf') {
++      return { layout: node, columns: 1 }
++    }
++    const first = equalize(node.first)
++    const second = equalize(node.second)
++    const horizontal = node.direction === 'horizontal'
++    const columns = horizontal ? first.columns + second.columns : 1
++    const ratio = horizontal ? first.columns / columns : node.ratio
++    const unchanged =
++      (ratio ?? 0.5) === (node.ratio ?? 0.5) &&
++      first.layout === node.first &&
++      second.layout === node.second
++    return {
++      layout: unchanged ? node : { ...node, first: first.layout, second: second.layout, ratio },
++      columns
++    }
++  }
++
++  return equalize(root).layout
++}
++
+ function findFirstLeaf(root: TabGroupLayoutNode): string {
+   return root.type === 'leaf' ? root.groupId : findFirstLeaf(root.first)
+ }
