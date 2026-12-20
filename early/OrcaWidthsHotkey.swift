@@ -37,7 +37,7 @@ final class OrcaWidthsHotkey {
         if hotKey != nil { return noErr }
         let identifier = EventHotKeyID(signature: 0x4F574944, id: 1)
         return RegisterEventHotKey(
-            UInt32(kVK_ANSI_E), UInt32(cmdKey | optionKey), identifier,
+            UInt32(kVK_ANSI_I), UInt32(cmdKey | optionKey), identifier,
             GetApplicationEventTarget(), 0, &hotKey
         )
     }
@@ -45,7 +45,7 @@ final class OrcaWidthsHotkey {
     private func syncRegistration() {
         if Self.orcaIsFrontmost {
             if register() != noErr {
-                FileHandle.standardError.write(Data("Orca Widths: could not register Command+Option+E.\n".utf8))
+                FileHandle.standardError.write(Data("Orca Widths: could not register Command+Option+I.\n".utf8))
             }
         } else {
             unregister()
