@@ -1,4 +1,4 @@
-"""Local-only Orca Widths builder for a signed Orca installation on macOS."""
+"""Local-only Orca+ builder for a signed Orca installation on macOS."""
 
 import ctypes
 import datetime
@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 KIT = ROOT / "kit"
-APP = Path.home() / "Applications/Orca Widths.app"
+APP = Path.home() / "Applications/Orca+.app"
 STOCK = Path("/Applications/Orca.app")
 PENDING = ROOT / "candidate.app"
 BACKUP = ROOT / "previous.app"
@@ -68,7 +68,7 @@ def notify(text):
                 "-e",
                 "display notification "
                 + json.dumps(text, ensure_ascii=False)
-                + ' with title "Orca Widths"',
+                + ' with title "Orca+"',
             ],
             timeout=10,
         )
@@ -254,7 +254,7 @@ def build(target):
         need(result == 0, "build/test failed, see build.log")
         proof = tests(w)
         src = (w / "source.sha").read_text().strip()
-        app = w / "dist/mac-arm64/Orca Widths.app"
+        app = w / "dist/mac-arm64/Orca+.app"
         need(
             manifest(app)["commit"] == src
             and identified(app) == target["version"] + SUFFIX,

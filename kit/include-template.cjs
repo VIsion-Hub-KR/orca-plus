@@ -1,6 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto')
 const {listOrcadTemplateResourcePaths:paths,verifyPackagedOrcadTemplate:verify}=require('./source/config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs')
-const original='/Applications/Orca.app/Contents/Resources', local=path.resolve('dist/mac-arm64/Orca Widths.app/Contents/Resources')
+const original='/Applications/Orca.app/Contents/Resources', local=path.resolve('dist/mac-arm64/Orca+.app/Contents/Resources')
 const manifest='orcad-template/orcad-template.json'
 const m=JSON.parse(fs.readFileSync(path.join(original,manifest)))
 verify(original)
