@@ -1,0 +1,185 @@
+--- a/src/main/window/app-window-registry.ts
++++ b/src/main/window/app-window-registry.ts
+@@ -92,6 +92,14 @@
+   }
+ }
+ 
++function allPaneZoomDirection(code: string, shift: boolean): 'in' | 'out' | 'reset' | null {
++  if (code === 'Equal' || code === 'NumpadAdd') return 'in'
++  if (shift) return null
++  if (code === 'Minus' || code === 'NumpadSubtract') return 'out'
++  if (code === 'Digit0' || code === 'Numpad0') return 'reset'
++  return null
++}
++
+ export function registerAppWindow(
+   window: BrowserWindow,
+   options: { kind: AppWindowKind; restore: AppWindowRestore; windowKey?: string }
+@@ -125,6 +133,29 @@
+     }
+   }
+ 
++  const zoomVisible = (event: Electron.Event, input: Electron.Input): void => {
++    if (
++      process.platform !== 'darwin' ||
++      event.defaultPrevented ||
++      input.type !== 'keyDown' ||
++      !input.meta ||
++      !input.alt ||
++      input.control ||
++      input.isComposing
++    )
++      return
++    const direction = allPaneZoomDirection(input.code, input.shift)
++    if (!direction) return
++    event.preventDefault()
++    for (const target of fullAppWindows()) {
++      if (!target.window.isMinimized() && !isAppWindowRendererCrashed(target)) {
++        target.window.webContents.send('terminal:zoom-visible', direction)
++      }
++    }
++  }
++  if (entry.trust === 'full' && process.platform === 'darwin') {
++    contents.on('before-input-event', zoomVisible)
++  }
+   const onRendererGone = (): void => {
+     if (entriesByWebContentsId.get(entry.webContentsId) === entry) {
+       crashedWebContentsIds.add(entry.webContentsId)
+@@ -146,6 +177,7 @@
+     }
+     unregistered = true
+     if (typeof contents.off === 'function') {
++      contents.off('before-input-event', zoomVisible)
+       contents.off('render-process-gone', onRendererGone)
+       contents.off('did-finish-load', onRendererLoaded)
+     }
+--- a/src/preload/api/window-ui/ui-command-event-api.ts
++++ b/src/preload/api/window-ui/ui-command-event-api.ts
+@@ -303,6 +303,7 @@
+   onWorkspaceSleep: (callback: (notice: WorkspaceSleepNotice) => void) => () => void
+   onProjectMovePause?: (callback: (request: ProjectMovePauseRequest) => void) => () => void
+   respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
++  onVisibleTerminalZoom?: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
+   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
+   onSystemResumed: (callback: () => void) => () => void
+ } & SleepingMailUiApi
+--- a/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
++++ b/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
+@@ -95,6 +95,11 @@
+   replyAgentPaneActivity: (reply: AgentPaneActivityReply): void => {
+     ipcRenderer.send('ui:agentPaneActivityReply', reply)
+   },
++  onVisibleTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void): (() => void) =>
++    subscribeToIpc(
++      'terminal:zoom-visible',
++      (_event: Electron.IpcRendererEvent, direction: 'in' | 'out' | 'reset') => callback(direction)
++    ),
+   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void): (() => void) => {
+     const listener = (_event: Electron.IpcRendererEvent, direction: 'in' | 'out' | 'reset') =>
+       callback(direction)
+--- a/src/renderer/src/components/terminal-pane/controller/use-terminal-pane-global-listeners.ts
++++ b/src/renderer/src/components/terminal-pane/controller/use-terminal-pane-global-listeners.ts
+@@ -48,7 +48,7 @@
+     worktreeId
+   } = controller
+ 
+-  useTerminalFontZoom({ isActive, containerRef, managerRef, settingsRef })
++  useTerminalFontZoom({ isActive, isVisible, containerRef, managerRef, settingsRef })
+   useTerminalKeyboardShortcuts({
+     tabId,
+     worktreeId,
+--- a/src/renderer/src/components/terminal-pane/appearance/useTerminalFontZoom.ts
++++ b/src/renderer/src/components/terminal-pane/appearance/useTerminalFontZoom.ts
+@@ -13,6 +13,7 @@
+ } from './terminal-font-size-overrides'
+ 
+ type FontZoomDeps = {
++  isVisible: boolean
+   isActive: boolean
+   containerRef: React.RefObject<HTMLElement | null>
+   managerRef: React.RefObject<PaneManager | null>
+@@ -20,33 +21,24 @@
+ }
+ 
+ export function useTerminalFontZoom({
++  isVisible,
+   isActive,
+   containerRef,
+   managerRef,
+   settingsRef
+ }: FontZoomDeps): void {
+   useEffect(() => {
+-    if (!isActive) {
++    if (!isActive && !isVisible) {
+       return
+     }
+     const MIN_FONT_SIZE = 8
+     const MAX_FONT_SIZE = 32
+     const FONT_SIZE_STEP = 1
+ 
+-    return subscribeTerminalZoom((direction) => {
+-      const container = containerRef.current
+-      if (!container || !getPaneOwnedActiveHelperTextarea(container, document.activeElement)) {
+-        return
+-      }
+-      const manager = managerRef.current
+-      if (!manager) {
+-        return
+-      }
+-      const pane = manager.getActivePane()
+-      if (!pane) {
+-        return
+-      }
+-
++    function zoom(
++      pane: ReturnType<PaneManager['getPanes']>[number],
++      direction: 'in' | 'out' | 'reset'
++    ): number {
+       const globalSize = settingsRef.current?.terminalFontSize ?? 14
+       const currentSize = getTerminalFontSizeOverride(pane.leafId) ?? globalSize
+ 
+@@ -67,8 +59,40 @@
+       overridePendingPaneMetricOptions(pane, { fontSize: nextSize })
+       safeFit(pane)
+ 
+-      const percent = Math.round((nextSize / globalSize) * 100)
+-      dispatchZoomLevelChanged('terminal', percent)
+-    })
+-  }, [containerRef, isActive, managerRef, settingsRef])
++      return Math.round((nextSize / globalSize) * 100)
++    }
++
++    const single = isActive
++      ? subscribeTerminalZoom((direction) => {
++          const container = containerRef.current
++          if (!container || !getPaneOwnedActiveHelperTextarea(container, document.activeElement))
++            return
++          const pane = managerRef.current?.getActivePane()
++          if (pane) dispatchZoomLevelChanged('terminal', zoom(pane, direction))
++        })
++      : undefined
++    const all = isVisible
++      ? window.api.ui.onVisibleTerminalZoom?.((direction) => {
++          const manager = managerRef.current
++          if (!manager) return
++          const visible = manager
++            .getPanes()
++            .filter(
++              ({ container }) =>
++                container.checkVisibility({ visibilityProperty: true }) &&
++                container.clientWidth > 0 &&
++                container.clientHeight > 0
++            )
++          for (const pane of visible) {
++            const percent = zoom(pane, direction)
++            if (isActive && pane.id === manager.getActivePane()?.id)
++              dispatchZoomLevelChanged('terminal', percent)
++          }
++        })
++      : undefined
++    return () => {
++      single?.()
++      all?.()
++    }
++  }, [containerRef, isActive, isVisible, managerRef, settingsRef])
+ }
