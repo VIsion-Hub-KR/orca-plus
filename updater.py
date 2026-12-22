@@ -29,7 +29,7 @@ TICKET = ROOT / "candidate.json"
 RECEIPT = ROOT / "installed.json"
 LABEL = "com.visionhub.orca-widths-updater"
 REQ = 'anchor apple generic and identifier "com.stablyai.orca" and certificate leaf[subject.OU] = "6CX3WHS9HZ"'
-SUFFIX = "-local.zoom.7"
+SUFFIX = "-local.zoom.8"
 
 
 def need(ok, detail):
@@ -189,7 +189,7 @@ def swap(a, b):
 
 def tests(work):
     data = {}
-    for name in ["overlap", "multi-window", "chords"]:
+    for name in ["overlap", "multi-window", "chords", "cycle"]:
         log = (work / (name + ".log")).read_text(errors="replace")
         lines = [x[10:] for x in log.splitlines() if x.startswith("TEST_PASS ")]
         need("TEST_FAIL" not in log and len(lines) == 1, "missing fixture result")
@@ -209,6 +209,9 @@ def tests(work):
     need(c["ime"] and c["input"] and c["unchanged"] and c["negative"] == 6
          and len(set(c["different"])) == 2 and c["unified"] == [c["base"]+1]*5
          and max(c["after"]) - min(c["after"]) <= 2, "group/IME check failed")
+    y = data["cycle"]
+    need(y["panes"] == 4 and y["forward"] == 4 and y["backward"] == 4 and y["wrap"]
+         and y["ime"] and y["negative"] == 5 and y["groupFollows"], "pane cycle check failed")
     return data
 
 
@@ -254,7 +257,7 @@ def build(target):
                         os.killpg(p.pid, signal.SIGKILL)
                         p.wait()
                 raise
-        for name in ["overlap.log", "multi-window.log", "chords.log"]:
+        for name in ["overlap.log", "multi-window.log", "chords.log", "cycle.log"]:
             if (w / name).exists():
                 shutil.copyfile(w / name, ROOT / name)
         need(result == 0, "build/test failed, see build.log")
