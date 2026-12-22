@@ -1,5 +1,5 @@
 diff --git a/src/main/menu/app-menu-reload-devtools-items.ts b/src/main/menu/app-menu-reload-devtools-items.ts
-index 1d5adb6c..5b0b1e0e 100644
+index 1d5adb6c5d65b13704ab7fe4d5c66bce0b220b24..5b0b1e0eefaa886bbc6258e71c120eb868bf5e16 100644
 --- a/src/main/menu/app-menu-reload-devtools-items.ts
 +++ b/src/main/menu/app-menu-reload-devtools-items.ts
 @@ -1,4 +1,5 @@
@@ -46,7 +46,7 @@ index 1d5adb6c..5b0b1e0e 100644
          const focused = webContents.getFocusedWebContents()
          const invokingWindow =
 diff --git a/src/main/menu/register-app-menu.ts b/src/main/menu/register-app-menu.ts
-index eeaeeb82..418222fa 100644
+index eeaeeb82e5b1be91dea7c764ba293454910f89de..418222fa6aac7a555a52f799a3e2934db7c8c857 100644
 --- a/src/main/menu/register-app-menu.ts
 +++ b/src/main/menu/register-app-menu.ts
 @@ -243,6 +243,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
@@ -57,14 +57,75 @@ index eeaeeb82..418222fa 100644
          onBeforeReload,
          toggleFocusedPageDevTools: options.toggleFocusedPageDevTools
        }),
+diff --git a/src/main/startup/main-window/main-process-i18n-menu.ts b/src/main/startup/main-window/main-process-i18n-menu.ts
+index 7b230a8129a9be162d384d0d7a3244200b116190..ae50340b62dea2d6afe108ac8fb990ca39b4bd37 100644
+--- a/src/main/startup/main-window/main-process-i18n-menu.ts
++++ b/src/main/startup/main-window/main-process-i18n-menu.ts
+@@ -1,3 +1,4 @@
++import { keybindingMatchesAction } from '../../../shared/keybindings/matching'
+ import { app, BrowserWindow } from 'electron'
+ import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+ import { setMainUiLanguage } from '../../i18n/main-i18n'
+@@ -10,6 +11,7 @@ import { scheduleRebuildAppMenu } from '../../menu/app-menu-rebuild-scheduler'
+ import { syncAppWindowMenuFocusState } from '../../menu/app-menu-window'
+ import {
+   appWindows,
++  configureTerminalShortcuts,
+   isFullTrustWindowSender,
+   onAppWindowsChanged,
+   type AppWindowEntry
+@@ -107,6 +109,18 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
+   await setMainUiLanguage(settingsSource.getSettings().uiLanguage)
+   logStartupMilestone('i18n-ready')
+   wireWindowMenuRegistrySync()
++  if (process.platform === 'darwin') {
++    configureTerminalShortcuts(
++      (code) =>
++        keybindingMatchesAction(
++          code === 'KeyI' ? 'tab.equalizeGroupWidths' : 'tab.equalizeGroupHeights',
++          { code, key: code === 'KeyI' ? 'i' : 'o', metaKey: true, altKey: true },
++          'darwin',
++          state.core.keybindings?.getOverrides()
++        ),
++      () => settingsSource.getSettings().terminalFontSize ?? 14
++    )
++  }
+   registerAppMenu({
+     appMenuLabel: state.devInstanceIdentity?.name ?? app.name,
+     ...getAppMenuQuitHandlers(),
 diff --git a/src/main/window/app-window-registry.ts b/src/main/window/app-window-registry.ts
-index 444da47c..42572e71 100644
+index 444da47cb6611f39500a87b31056cf9694984a51..e7a2b45c9299c20fe5eb75a38c0271d3219e7880 100644
 --- a/src/main/window/app-window-registry.ts
 +++ b/src/main/window/app-window-registry.ts
-@@ -92,6 +92,22 @@ export function assertAppWindowKeyAvailable(kind: AppWindowKind, windowKey: stri
+@@ -92,6 +92,47 @@ export function assertAppWindowKeyAvailable(kind: AppWindowKind, windowKey: stri
    }
  }
  
++let groupShortcut: (code: string) => boolean = () => false
++let readTerminalBase: () => number = () => 14
++let allFont: { base: number; size: number } | undefined
++
++export function configureTerminalShortcuts(
++  ownsGroupKey: (code: string) => boolean,
++  getBase: () => number
++): void {
++  groupShortcut = ownsGroupKey
++  readTerminalBase = getBase
++}
++
++// Keep one absolute target across windows even after individual pane zooms.
++function sharedFontTarget(direction: 'in' | 'out' | 'reset'): number | null {
++  if (direction === 'reset') {
++    allFont = undefined
++    return null
++  }
++  const base = readTerminalBase()
++  const current = allFont?.base === base ? allFont.size : base
++  const size = Math.min(32, Math.max(8, current + (direction === 'in' ? 1 : -1)))
++  allFont = { base, size }
++  return size
++}
++
 +function allPaneZoomDirection(code: string, shift: boolean): 'in' | 'out' | 'reset' | null {
 +  if (code === 'Equal' || code === 'NumpadAdd') {
 +    return 'in'
@@ -84,20 +145,26 @@ index 444da47c..42572e71 100644
  export function registerAppWindow(
    window: BrowserWindow,
    options: { kind: AppWindowKind; restore: AppWindowRestore; windowKey?: string }
-@@ -125,6 +141,32 @@ export function registerAppWindow(
+@@ -125,6 +166,39 @@ export function registerAppWindow(
      }
    }
  
-+  const zoomAllTerminals = (event: Electron.Event, input: Electron.Input): void => {
++  const handleTerminalShortcuts = (event: Electron.Event, input: Electron.Input): void => {
 +    if (
 +      process.platform !== 'darwin' ||
 +      event.defaultPrevented ||
 +      input.type !== 'keyDown' ||
 +      !input.meta ||
 +      !input.alt ||
-+      input.control ||
-+      input.isComposing
++      input.control
 +    ) {
++      return
++    }
++    // Only these physical chords may bypass the editor and IME capture guards.
++    const code = input.code
++    if (!input.shift && (code === 'KeyI' || code === 'KeyO') && groupShortcut(code)) {
++      event.preventDefault()
++      contents.send('terminal:equalize-groups', code === 'KeyI' ? 'horizontal' : 'vertical')
 +      return
 +    }
 +    const direction = allPaneZoomDirection(input.code, input.shift)
@@ -105,56 +172,62 @@ index 444da47c..42572e71 100644
 +      return
 +    }
 +    event.preventDefault()
++    const size = sharedFontTarget(direction)
 +    for (const target of fullAppWindows()) {
 +      if (!isAppWindowRendererCrashed(target)) {
-+        target.window.webContents.send('terminal:zoom-all', direction)
++        target.window.webContents.send('terminal:zoom-all', size)
 +      }
 +    }
 +  }
 +  if (entry.trust === 'full' && process.platform === 'darwin') {
-+    contents.on('before-input-event', zoomAllTerminals)
++    contents.on('before-input-event', handleTerminalShortcuts)
 +  }
    const onRendererGone = (): void => {
      if (entriesByWebContentsId.get(entry.webContentsId) === entry) {
        crashedWebContentsIds.add(entry.webContentsId)
-@@ -146,6 +188,7 @@ export function registerAppWindow(
+@@ -146,6 +220,7 @@ export function registerAppWindow(
      }
      unregistered = true
      if (typeof contents.off === 'function') {
-+      contents.off('before-input-event', zoomAllTerminals)
++      contents.off('before-input-event', handleTerminalShortcuts)
        contents.off('render-process-gone', onRendererGone)
        contents.off('did-finish-load', onRendererLoaded)
      }
 diff --git a/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts b/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
-index 4d7f6d6b..78f9e93a 100644
+index 4d7f6d6b486390c68e812804532d5bf2df86fb0c..ba444b7da0f35dc62892f6baa34167888badf6c5 100644
 --- a/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
 +++ b/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
-@@ -95,6 +95,11 @@ export const uiClipboardAndWindowControlsApi = {
+@@ -95,6 +95,15 @@ export const uiClipboardAndWindowControlsApi = {
    replyAgentPaneActivity: (reply: AgentPaneActivityReply): void => {
      ipcRenderer.send('ui:agentPaneActivityReply', reply)
    },
-+  onAllTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void): (() => void) =>
++  onEqualizeGroups: (callback: (axis: 'horizontal' | 'vertical') => void): (() => void) =>
 +    subscribeToIpc(
-+      'terminal:zoom-all',
-+      (_event: Electron.IpcRendererEvent, direction: 'in' | 'out' | 'reset') => callback(direction)
++      'terminal:equalize-groups',
++      (_event: Electron.IpcRendererEvent, axis: 'horizontal' | 'vertical') => callback(axis)
++    ),
++  onAllTerminalZoom: (callback: (size: number | null) => void): (() => void) =>
++    subscribeToIpc('terminal:zoom-all', (_event: Electron.IpcRendererEvent, size: number | null) =>
++      callback(size)
 +    ),
    onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void): (() => void) => {
      const listener = (_event: Electron.IpcRendererEvent, direction: 'in' | 'out' | 'reset') =>
        callback(direction)
 diff --git a/src/preload/api/window-ui/ui-command-event-api.ts b/src/preload/api/window-ui/ui-command-event-api.ts
-index ea53ee27..b2315b02 100644
+index ea53ee279d3bf07a87c7a17dc9ec04faae312ac2..4106834d6521f67cc6070f5d69103665909b5237 100644
 --- a/src/preload/api/window-ui/ui-command-event-api.ts
 +++ b/src/preload/api/window-ui/ui-command-event-api.ts
-@@ -303,6 +303,7 @@ export type UiCommandEventApi = {
+@@ -303,6 +303,8 @@ export type UiCommandEventApi = {
    onWorkspaceSleep: (callback: (notice: WorkspaceSleepNotice) => void) => () => void
    onProjectMovePause?: (callback: (request: ProjectMovePauseRequest) => void) => () => void
    respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
-+  onAllTerminalZoom?: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
++  onEqualizeGroups?: (callback: (axis: 'horizontal' | 'vertical') => void) => () => void
++  onAllTerminalZoom?: (callback: (size: number | null) => void) => () => void
    onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
    onSystemResumed: (callback: () => void) => () => void
  } & SleepingMailUiApi
 diff --git a/src/renderer/src/components/settings/shortcuts/keybinding-title-copy.ts b/src/renderer/src/components/settings/shortcuts/keybinding-title-copy.ts
-index f3f605a0..4ecd9cf9 100644
+index f3f605a0e6dfe74f39b3d44d207a29c9235aed96..4ecd9cf9f60d7941b7790fec6bb358f3124d7912 100644
 --- a/src/renderer/src/components/settings/shortcuts/keybinding-title-copy.ts
 +++ b/src/renderer/src/components/settings/shortcuts/keybinding-title-copy.ts
 @@ -76,6 +76,10 @@ const STATIC_TITLE_COPY = {
@@ -169,7 +242,7 @@ index f3f605a0..4ecd9cf9 100644
    'tab.moveLeft': () => translate('keybindings.title.tabMoveLeft', 'Move active tab left'),
    'tab.moveRight': () => translate('keybindings.title.tabMoveRight', 'Move active tab right'),
 diff --git a/src/renderer/src/components/terminal-pane/appearance/terminal-font-size-overrides.ts b/src/renderer/src/components/terminal-pane/appearance/terminal-font-size-overrides.ts
-index 84bedbe7..eb2d1f98 100644
+index 84bedbe7c50a0d851e4932811cee0445dab1fda6..594f633a014e39c29ac78a20d88655746c0d084d 100644
 --- a/src/renderer/src/components/terminal-pane/appearance/terminal-font-size-overrides.ts
 +++ b/src/renderer/src/components/terminal-pane/appearance/terminal-font-size-overrides.ts
 @@ -1,3 +1,6 @@
@@ -179,7 +252,7 @@ index 84bedbe7..eb2d1f98 100644
  // Keyed by durable leaf id so per-pane zoom survives TerminalPane remounts (hidden-tab parking).
  const fontSizeByLeafId = new Map<string, number>()
  
-@@ -12,3 +15,105 @@ export function setTerminalFontSizeOverride(leafId: string, fontSize: number): v
+@@ -12,3 +15,109 @@ export function setTerminalFontSizeOverride(leafId: string, fontSize: number): v
  export function clearTerminalFontSizeOverride(leafId: string): void {
    fontSizeByLeafId.delete(leafId)
  }
@@ -232,7 +305,7 @@ index 84bedbe7..eb2d1f98 100644
 +
 +export function zoomAllTerminals(
 +  state: Pick<AppState, 'tabsByWorktree' | 'terminalLayoutsByTabId' | 'settings'>,
-+  direction: Direction
++  target: number | null
 +): number | undefined {
 +  const base = state.settings?.terminalFontSize ?? 14
 +  const live = Array.from(readers).flatMap((read) => read())
@@ -248,8 +321,8 @@ index 84bedbe7..eb2d1f98 100644
 +      }
 +      if (!ids.length && !mounted.has(tab.id)) {
 +        waiting.add(tab.id)
-+        if (direction !== 'reset') {
-+          pendingByTab.set(tab.id, step(pendingByTab.get(tab.id) ?? base, direction, base))
++        if (target !== null) {
++          pendingByTab.set(tab.id, target)
 +        }
 +      }
 +      for (const id of ids) {
@@ -259,7 +332,7 @@ index 84bedbe7..eb2d1f98 100644
 +    }
 +  }
 +  for (const tabId of pendingByTab.keys()) {
-+    if (direction === 'reset' || !waiting.has(tabId)) {
++    if (target === null || !waiting.has(tabId)) {
 +      pendingByTab.delete(tabId)
 +    }
 +  }
@@ -270,7 +343,11 @@ index 84bedbe7..eb2d1f98 100644
 +    }
 +  }
 +  for (const id of leaves) {
-+    zoomTerminalLeaf(id, direction, base)
++    if (target === null) {
++      clearTerminalFontSizeOverride(id)
++    } else {
++      setTerminalFontSizeOverride(id, target)
++    }
 +  }
 +  let display: number | undefined
 +  for (const pane of live) {
@@ -286,7 +363,7 @@ index 84bedbe7..eb2d1f98 100644
 +  return display
 +}
 diff --git a/src/renderer/src/components/terminal-pane/appearance/useTerminalFontZoom.ts b/src/renderer/src/components/terminal-pane/appearance/useTerminalFontZoom.ts
-index 102e692d..1df6e071 100644
+index 102e692d6d431b5d690a0d448541975aa4d946fd..1df6e0710d6fe754d0b4361302a549c66835ff69 100644
 --- a/src/renderer/src/components/terminal-pane/appearance/useTerminalFontZoom.ts
 +++ b/src/renderer/src/components/terminal-pane/appearance/useTerminalFontZoom.ts
 @@ -6,13 +6,17 @@ import '@/lib/pane-manager/pane-layout/pane-tree-ops'
@@ -403,7 +480,7 @@ index 102e692d..1df6e071 100644
 +  }, [containerRef, isActive, tabId, managerRef, settingsRef])
  }
 diff --git a/src/renderer/src/components/terminal-pane/controller/use-terminal-pane-global-listeners.ts b/src/renderer/src/components/terminal-pane/controller/use-terminal-pane-global-listeners.ts
-index 7ae77878..3e0a372b 100644
+index 7ae778788d329d482d7825a126f1d003fdf6405a..3e0a372ba33140c65e592f8d4862a5b0123679f9 100644
 --- a/src/renderer/src/components/terminal-pane/controller/use-terminal-pane-global-listeners.ts
 +++ b/src/renderer/src/components/terminal-pane/controller/use-terminal-pane-global-listeners.ts
 @@ -48,7 +48,7 @@ export function useTerminalPaneGlobalListeners(controller: TerminalPaneMountedCo
@@ -416,7 +493,7 @@ index 7ae77878..3e0a372b 100644
      tabId,
      worktreeId,
 diff --git a/src/renderer/src/components/terminal-pane/mounting/terminal-pane-created-handler.ts b/src/renderer/src/components/terminal-pane/mounting/terminal-pane-created-handler.ts
-index d7e280ae..b8e45259 100644
+index d7e280aeb3a0a046d462f2b9d74e102f268223c8..b8e45259fb8bc2ce777fa6ef7a67d952b5c26b5b 100644
 --- a/src/renderer/src/components/terminal-pane/mounting/terminal-pane-created-handler.ts
 +++ b/src/renderer/src/components/terminal-pane/mounting/terminal-pane-created-handler.ts
 @@ -1,3 +1,4 @@
@@ -433,7 +510,7 @@ index d7e280ae..b8e45259 100644
      const onQueuedStartupSpawned = createQueuedStartupConsumer(
        ptyDeps.startup,
 diff --git a/src/renderer/src/hooks/app-commands/global-keybinding-fast-path.ts b/src/renderer/src/hooks/app-commands/global-keybinding-fast-path.ts
-index 81028d37..e365c4c7 100644
+index 81028d3780ed99e05bbeb452d0d7e3fc7a6805f3..e365c4c7d8e58a958048bcc9e3cee098320d8299 100644
 --- a/src/renderer/src/hooks/app-commands/global-keybinding-fast-path.ts
 +++ b/src/renderer/src/hooks/app-commands/global-keybinding-fast-path.ts
 @@ -12,6 +12,8 @@ import type { ShortcutDispatchInput } from '../../lib/app-commands/app-command-h
@@ -446,20 +523,30 @@ index 81028d37..e365c4c7 100644
    ...PLUGIN_COMMAND_ALIAS_ACTION_IDS
  ]
 diff --git a/src/renderer/src/hooks/ipc-events/native-app/zoom-ipc-bridge.ts b/src/renderer/src/hooks/ipc-events/native-app/zoom-ipc-bridge.ts
-index d4f2528b..6ec69a29 100644
+index d4f2528b64603cb2a0b59698c2b54d8a2b10b2ff..2ed4f2a09cf4bf243f186f38efa3aec4847ee0b3 100644
 --- a/src/renderer/src/hooks/ipc-events/native-app/zoom-ipc-bridge.ts
 +++ b/src/renderer/src/hooks/ipc-events/native-app/zoom-ipc-bridge.ts
-@@ -1,3 +1,4 @@
+@@ -1,3 +1,5 @@
++import { equalizeGroupSizesThroughLayoutOwner } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 +import { zoomAllTerminals } from '@/components/terminal-pane/appearance/terminal-font-size-overrides'
  import { nativeChatOwnsFontZoom } from '@/components/native-chat/appearance/native-chat-font-size'
  import { writeNativeChatFontSize } from '@/components/native-chat/appearance/native-chat-font-size-write'
  import { applyUIZoom } from '@/app-shell/chrome/ui-zoom'
-@@ -36,6 +37,15 @@ import {
+@@ -36,6 +38,24 @@ import {
  } from '@/components/editor/viewer-viewport/viewer-zoom-request'
  
  export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
-+  const stopAllZoom = window.api.ui.onAllTerminalZoom?.((direction) => {
-+    const percent = zoomAllTerminals(useAppStore.getState(), direction)
++  const stopEqualize = window.api.ui.onEqualizeGroups?.((axis) => {
++    const { activeWorktreeId, layoutByWorktree } = useAppStore.getState()
++    if (activeWorktreeId && layoutByWorktree[activeWorktreeId]?.type === 'split') {
++      equalizeGroupSizesThroughLayoutOwner(activeWorktreeId, axis)
++    }
++  })
++  if (stopEqualize) {
++    unsubs.push(stopEqualize)
++  }
++  const stopAllZoom = window.api.ui.onAllTerminalZoom?.((size) => {
++    const percent = zoomAllTerminals(useAppStore.getState(), size)
 +    if (percent !== undefined) {
 +      dispatchZoomLevelChanged('terminal', percent)
 +    }
@@ -471,7 +558,7 @@ index d4f2528b..6ec69a29 100644
      subscribeTerminalZoom((direction) => {
        const store = useAppStore.getState()
 diff --git a/src/renderer/src/lib/app-commands/app-command-handlers.ts b/src/renderer/src/lib/app-commands/app-command-handlers.ts
-index e4827e19..8755e2f4 100644
+index e4827e19739461edf164b8ed69a4c5b7189f1345..8755e2f4467cd55f2c3ed1c9ed6eaa5effbb3851 100644
 --- a/src/renderer/src/lib/app-commands/app-command-handlers.ts
 +++ b/src/renderer/src/lib/app-commands/app-command-handlers.ts
 @@ -15,7 +15,6 @@ import {
@@ -516,7 +603,7 @@ index e4827e19..8755e2f4 100644
        () => {
 diff --git a/src/renderer/src/lib/app-commands/tab-shortcut-handlers.ts b/src/renderer/src/lib/app-commands/tab-shortcut-handlers.ts
 new file mode 100644
-index 00000000..24eb384d
+index 0000000000000000000000000000000000000000..24eb384dcce31b0ec0d3510ea74e976452bbe96c
 --- /dev/null
 +++ b/src/renderer/src/lib/app-commands/tab-shortcut-handlers.ts
 @@ -0,0 +1,41 @@
@@ -562,7 +649,7 @@ index 00000000..24eb384d
 +  ]
 +}
 diff --git a/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts b/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts
-index ffc37bde..0c520e36 100644
+index ffc37bde07aad92cae5a8656e6069d10a6e22b01..0c520e36827c5bcd3edb1e758db35cb0f4a498c6 100644
 --- a/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts
 +++ b/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts
 @@ -12,7 +12,11 @@ import {
@@ -614,7 +701,7 @@ index ffc37bde..0c520e36 100644
 +  )
 +}
 diff --git a/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts b/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts
-index e82533e1..d25f7b41 100644
+index e82533e1f10666b591b676b6dcc617845b6fa4bf..d25f7b418697ca518997ebc967de3bd1101c6788 100644
 --- a/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts
 +++ b/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts
 @@ -185,6 +185,7 @@ export type TabsSlice = {
@@ -626,7 +713,7 @@ index e82533e1..d25f7b41 100644
    previewDragActiveTab: (args: {
      worktreeId: string
 diff --git a/src/renderer/src/store/slices/tabs/tabs-split-ratio-actions.ts b/src/renderer/src/store/slices/tabs/tabs-split-ratio-actions.ts
-index be8b07df..88911d8c 100644
+index be8b07dfa6aa6bde7e864b5b578c122dde90ab3b..88911d8c99aa884d7ba07b2edd1613a89ca2c64e 100644
 --- a/src/renderer/src/store/slices/tabs/tabs-split-ratio-actions.ts
 +++ b/src/renderer/src/store/slices/tabs/tabs-split-ratio-actions.ts
 @@ -1,40 +1,44 @@
@@ -702,7 +789,7 @@ index be8b07df..88911d8c 100644
      }
    }
 diff --git a/src/shared/keybindings/definitions-core-4.ts b/src/shared/keybindings/definitions-core-4.ts
-index 9b157787..5466e848 100644
+index 9b157787c187ed013cb74467f076029b2d536e94..5466e848be56950c3c4ee777d2a53ab638788582 100644
 --- a/src/shared/keybindings/definitions-core-4.ts
 +++ b/src/shared/keybindings/definitions-core-4.ts
 @@ -4,6 +4,24 @@ import { platformBindings } from './definitions-support'
@@ -731,7 +818,7 @@ index 9b157787..5466e848 100644
      id: 'terminal.focusPreviousPane',
      title: 'Focus previous pane',
 diff --git a/src/shared/keybindings/types.ts b/src/shared/keybindings/types.ts
-index 82b59fc2..3224317f 100644
+index 82b59fc236bb1c60f4c7db4aee89d29cd0e0406d..3224317f470d0993a12ada57d72f56d442126d9a 100644
 --- a/src/shared/keybindings/types.ts
 +++ b/src/shared/keybindings/types.ts
 @@ -73,6 +73,8 @@ export type KeybindingActionId =
@@ -744,7 +831,7 @@ index 82b59fc2..3224317f 100644
    | 'tab.moveLeft'
    | 'tab.moveRight'
 diff --git a/src/shared/workspace-layout/tab-groups/tab-group-layout-tree.ts b/src/shared/workspace-layout/tab-groups/tab-group-layout-tree.ts
-index 5cd83725..0e172fb5 100644
+index 5cd83725fd371db46104062b3a52b389601d6372..0e172fb5e780469411b240fadccdcb42ca46b89e 100644
 --- a/src/shared/workspace-layout/tab-groups/tab-group-layout-tree.ts
 +++ b/src/shared/workspace-layout/tab-groups/tab-group-layout-tree.ts
 @@ -53,6 +53,33 @@ export function updateSplitRatio(
