@@ -1,6 +1,6 @@
 {
   "Orca-All-Zoom-1.4.316.patch": "76f78fc87a5f45606a2418d775b3979adfefd237f9247b213a3d881c8c41d137",
-  "build.sh": "f2bfe63294aba20d83dca9b8cf82b2404d7d1a8f8ec8e5f43bd32dfe443119e8",
+  "build.sh": "59099b4ae08a7e2ecb0bdeca9778c00318db20bb483199ee0942a7f1711fe47e",
   "chords.cjs": "32aa27698cbd12e1cc517277848b5fc4c76432117fbad188380762ff8f101baf",
   "cycle.cjs": "c819065a78fbd90c0e456b05a7b87af8df27f4ecd92a023b24de3c68e246daf4",
   "include-template.cjs": "4198e8a1e5e9c26d392100ab4c528292051007765d23dea4fa6fabcd0d1d7e55",
@@ -8,5 +8,6 @@
   "local-mac-builder.cjs": "ae36e8529bcb37f3589f88a13a515aa41989fe6937ede111a938b0b14fcba8ca",
   "multi-window.cjs": "c4d0ac7d09b51eab566412ece400894750860c812d085db678094f2a2f59ad2f",
   "overlap.cjs": "3e86562a0711a71c5f172705c83342f0ab7effcaf7087aee18d245a5a29026e2",
-  "parked.ts": "8c33a5243a5fc0a2104a47bbaa24b31ed2c9d42dafbccb1a3d890e536620ea57"
+  "parked.ts": "8c33a5243a5fc0a2104a47bbaa24b31ed2c9d42dafbccb1a3d890e536620ea57",
+  "plus-control.patch": "c2d9df07a530c275eb78c013f86d5a4e620f053f54ab10bb9c292a7960a7afca"
 }
