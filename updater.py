@@ -328,9 +328,6 @@ def finish(tx):
 
 
 def install(t):
-    if active():
-        report("waiting_for_exit", target=t["target"])
-        return
     need(stock(True) == t["target"], "official version changed")
     verify(APP)
     verify(PENDING, t)
@@ -339,6 +336,15 @@ def install(t):
         numbers(identified(APP).split("-")[0]) <= numbers(t["target"]["version"]),
         "downgrade blocked",
     )
+    if active():
+        report("waiting_for_exit", target=t["target"])
+        # Watch until the next 5-minute run, so quitting and reopening soon after still swaps.
+        for _ in range(140):
+            time.sleep(2)
+            if not active():
+                break
+        else:
+            return
     tx = dict(old=APP.stat().st_ino, new=PENDING.stat().st_ino, ticket=t)
     save(TX, tx)
     if active() or stock() != t["target"]:
