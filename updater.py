@@ -29,7 +29,7 @@ TICKET = ROOT / "candidate.json"
 RECEIPT = ROOT / "installed.json"
 LABEL = "com.visionhub.orca-widths-updater"
 REQ = 'anchor apple generic and identifier "com.stablyai.orca" and certificate leaf[subject.OU] = "6CX3WHS9HZ"'
-SUFFIX = "-local.zoom.9"
+SUFFIX = "-local.zoom.10"
 
 
 def need(ok, detail):
@@ -224,7 +224,8 @@ def tests(work):
          and y["ime"] and y["negative"] == 5 and y["groupFollows"], "pane cycle check failed")
     g = data["finished"]
     need(g["panes"] == 4 and g["glow"] == 2 and all(g[k] for k in (
-        "stays", "passThrough", "click", "dwell", "typing", "newWork", "tabs")), "finished glow check failed")
+        "stays", "passThrough", "click", "dwell", "typing", "newWork", "tabs",
+        "background", "threshold", "scheduled", "goldReturns")), "finished glow check failed")
     return data
 
 

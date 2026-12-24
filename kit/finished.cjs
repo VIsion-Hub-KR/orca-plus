@@ -42,6 +42,12 @@ async function run(){
  const same=async(keys,label)=>{try{await until(async()=>JSON.stringify((await glowing()).sort())===JSON.stringify([...keys].sort()),label)}catch(e){throw Error(label+' '+JSON.stringify({want:keys,got:await glowing(),rung,rows:await js('return [...window.__store.getState().agentStatusByPaneKey.values()].map(r=>[r.paneKey,r.state])')}))}}
  const status=(paneKey,state)=>{const at=Date.now();wc.send('agentStatus:set',{state,prompt:'fixture',agentType:'claude',paneKey,tabId:paneKey.split(':')[0],worktreeId,connectionId:null,receivedAt:at,stateStartedAt:at,...(state==='done'?{turnEndedAt:at,turnEndDisposition:'identified'}:{})})}
  const finish=async(...keys)=>{for(const k of keys)status(k,'working');await delay(400);for(const k of keys)status(k,'done')}
+ // The agent answered `age` ms ago and something still runs behind it.
+ const held=(paneKey,age,extra)=>{const at=Date.now();wc.send('agentStatus:set',{state:'working',prompt:'fixture',agentType:'claude',paneKey,tabId:paneKey.split(':')[0],worktreeId,connectionId:null,receivedAt:at,stateStartedAt:at-age,mainAgent:{state:'done',outcome:'success',stateStartedAt:at-age},...extra})}
+ const shell={workingMode:'monitoring',backgroundCommands:['sleep 900']}
+ const blue=()=>js(`return [...document.querySelectorAll('[data-terminal-tab-id] [data-leaf-id]')].filter(l=>getComputedStyle(l,'::after').boxShadow.includes('74, 144, 226')).map(l=>l.closest('[data-terminal-tab-id]').getAttribute('data-terminal-tab-id')+':'+l.getAttribute('data-leaf-id'))`)
+ const blueTabs=()=>js(`return [...document.querySelectorAll('[data-tab-id]')].filter(t=>getComputedStyle(t).boxShadow.includes('74, 144, 226')).map(t=>t.dataset.tabId)`)
+ const sameBlue=async(keys,label)=>{try{await until(async()=>JSON.stringify((await blue()).sort())===JSON.stringify([...keys].sort()),label)}catch(e){throw Error(label+' '+JSON.stringify({want:keys,got:await blue()}))}}
  const press=(keyCode,modifiers=[])=>{for(const type of ['keyDown','keyUp'])wc.sendInputEvent({type,keyCode,modifiers})}
  const click=async key=>{const [x,y]=await js(`const r=${leafOf(key)}.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]`);for(const type of ['mouseDown','mouseUp'])wc.sendInputEvent({type,x,y,button:'left',clickCount:1})}
 
@@ -73,8 +79,39 @@ async function run(){
  status(order[0],'working')
  await same([],'new work puts it out')
  assert.deepEqual(await goldTabs(),[])
+ // Blue: background work still running 5 minutes after the answer.
+ const min5=300000
+ held(order[0],0,shell)
+ held(order[1],min5+1000,{workingMode:'monitoring'})
+ await delay(2500)
+ assert.deepEqual(await blue(),[],'just answered, or only a scheduled wake-up')
+ held(order[0],min5+1000,shell)
+ await sameBlue([order[0]],'long shell is blue')
+ assert.deepEqual(await blueTabs(),[order[0].split(':')[0]])
+ held(order[2],min5+1000,{subagents:[{id:'a',state:'working',startedAt:Date.now()-min5}]})
+ await sameBlue([order[0],order[2]],'long subagent is blue')
+ held(order[3],min5-4000,shell)
+ await delay(1500)
+ assert(!(await blue()).includes(order[3]),'not blue before 5 minutes')
+ await sameBlue([order[0],order[2],order[3]],'turns blue at 5 minutes')
+ await click(order[0]);press('a');await delay(1500)
+ await sameBlue([order[0],order[2],order[3]],'visiting keeps blue')
+ for(const k of [order[0],order[2],order[3]])status(k,'done')
+ await sameBlue([],'ends with the work')
+ assert.deepEqual(await blueTabs(),[])
+ // An unvisited gold waits under the blue.
+ await click(order[0])
+ await finish(order[3]);await until(async()=>(await glowing()).includes(order[3]),'gold first')
+ held(order[3],min5+1000,shell)
+ await sameBlue([order[3]],'blue replaces gold')
+ assert(!(await glowing()).includes(order[3]))
+ await finish(order[1]);await until(async()=>(await glowing()).includes(order[1]),'gold beside blue')
+ require('fs').writeFileSync(process.env.HOME+'/../background.png',(await wc.capturePage()).toPNG())
+ status(order[3],'done')
+ await sameBlue([],'blue ends')
+ await until(async()=>(await glowing()).includes(order[3]),'gold returns')
  assert(!w.isVisible())
- console.log('TEST_PASS',JSON.stringify({panes:order.length,glow:2,stays:true,passThrough:true,click:true,dwell:true,typing:true,newWork:true,tabs:true,rung:rung.length}))
+ console.log('TEST_PASS',JSON.stringify({panes:order.length,glow:2,stays:true,passThrough:true,click:true,dwell:true,typing:true,newWork:true,tabs:true,background:true,threshold:true,scheduled:true,goldReturns:true,rung:rung.length}))
 }
 setTimeout(()=>app.exit(7),85000)
 run().then(()=>app.quit(),e=>{console.error('TEST_FAIL',e);app.quit()})

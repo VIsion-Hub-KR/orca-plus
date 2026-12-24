@@ -5,7 +5,7 @@ v=$1
 kit=$2
 root=$PWD
 export ORCA_BACKGROUND_LAUNCH=1 CSC_IDENTITY_AUTO_DISCOVERY=false GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.9" CI=1
+export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.10" CI=1
 unset NODE_OPTIONS GH_TOKEN GITHUB_TOKEN
 if [[ -d "$HOME/.rustup/toolchains/1.95.0-aarch64-apple-darwin" ]]; then export RUSTUP_TOOLCHAIN=1.95.0-aarch64-apple-darwin; fi
 step(){ echo "== $* $(date +%T)"; }
@@ -36,8 +36,8 @@ glow="$kit/finished-glow.patch"
 if git apply --check "$glow"; then
   git apply "$glow"
 else
-  git fetch --quiet --no-tags --depth=1 https://github.com/stablyai/orca.git refs/tags/v1.4.320
-  test "$(git rev-parse 'FETCH_HEAD^{commit}')" = 'c8fecc7869c364120d9b0c0b45bdf128e4a5a538'
+  git fetch --quiet --no-tags --depth=1 https://github.com/stablyai/orca.git refs/tags/v1.4.321
+  test "$(git rev-parse 'FETCH_HEAD^{commit}')" = 'c1a350d99a4b432f682ab13b661423512e06d585'
   git add -A
   git apply --3way --index "$glow"
 fi
