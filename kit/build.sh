@@ -5,7 +5,7 @@ v=$1
 kit=$2
 root=$PWD
 export ORCA_BACKGROUND_LAUNCH=1 CSC_IDENTITY_AUTO_DISCOVERY=false GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.10" CI=1
+export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.11" CI=1
 unset NODE_OPTIONS GH_TOKEN GITHUB_TOKEN
 if [[ -d "$HOME/.rustup/toolchains/1.95.0-aarch64-apple-darwin" ]]; then export RUSTUP_TOOLCHAIN=1.95.0-aarch64-apple-darwin; fi
 step(){ echo "== $* $(date +%T)"; }
@@ -87,7 +87,10 @@ for testname in overlap multi-window chords cycle finished; do
  bun -e "import { getE2ECompletedOnboardingProfile } from './tests/e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile';const p=getE2ECompletedOnboardingProfile();p.settings.telemetry.optedIn=false;console.log(JSON.stringify(p))" > "$p/orca-data.json"
  cp -f out/main/index.js ../fixture/out/main/index.js
  printf '\nrequire("../../../%s.cjs");\n' "$testname" >> ../fixture/out/main/index.js
- (cd ../fixture && env -i PATH="$PATH" SHELL=/bin/zsh TMPDIR="$TMPDIR" USER="$USER" LANG=en_US.UTF-8 HOME="$p/home" USERPROFILE="$p/home" ORCA_E2E_USER_DATA_DIR="$p" ORCA_E2E_HOME_DIR="$p/home" ORCA_DISABLE_MACOS_LOGIN_SHELL=1 NODE_ENV=development ORCA_E2E_HEADLESS=1 ORCA_BACKGROUND_LAUNCH=1 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron --password-store=basic --use-mock-keychain "$PWD" -ApplePersistenceIgnoreState YES) > "../$testname.log" 2>&1
+ (cd ../fixture && env -i PATH="$PATH" SHELL=/bin/zsh TMPDIR="$TMPDIR" USER="$USER" LANG=en_US.UTF-8 HOME="$p/home" USERPROFILE="$p/home" ORCA_E2E_USER_DATA_DIR="$p" ORCA_E2E_HOME_DIR="$p/home" ORCA_DISABLE_MACOS_LOGIN_SHELL=1 NODE_ENV=development ORCA_E2E_HEADLESS=1 ORCA_BACKGROUND_LAUNCH=1 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron --password-store=basic --use-mock-keychain "$PWD" -ApplePersistenceIgnoreState YES) > "../$testname.log" 2>&1 && code=0 || code=$?
+ # A test app's terminal helpers outlive it; left running they fill the Mac's terminal limit.
+ pkill -f "$root/source/node_modules/.*lectron" || true
+ test "$code" = 0
  grep '^TEST_PASS ' "../$testname.log"
  if grep -q 'TEST_FAIL' "../$testname.log"; then exit 1; fi
  /bin/rm -rf "${p:?}"
