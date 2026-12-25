@@ -133,6 +133,15 @@ async function run(){
  await scroll(0);{const g=await expect(claude,'Antigravity question in the text',g=>g.rows[0]?.text==='첫 질문입니다\n\n둘째 문단입니다'&&!g.bar.length);assert.equal(g.rows[0].size,21);assert.equal(g.rows[0].bg,'rgb(18, 58, 99)')}
  await scroll(8);await expect(claude,'Antigravity part being read',g=>g.bar[0]?.text==='첫 질문입니다\n\n둘째 문단입니다'&&!g.rows.length)
  await scroll(cr+8);{const g=await expect(claude,'Antigravity two rows',g=>g.rows[0]?.text.replace(/\n/g,' ')===whole2&&!g.bar.length);assert(g.rows[0].right<=1)}
+ // The button above the input box brings up the question above, then the one before it, and goes when there is none.
+ const button=key=>js(`const p=${leafOf(key)},b=p.querySelector('.orca-plus-question-jump');if(!b)return null;const s=p.querySelector('.xterm-screen').getBoundingClientRect(),r=b.getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),mid:(r.top+r.height/2-s.top)/s.height,right:s.right-r.right,below:s.bottom-r.bottom,hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===b}`)
+ const press=async key=>{const b=await until(()=>button(key),'button');assert(b.hit,'button on top');for(const type of ['mousePressed','mouseReleased'])await wc.debugger.sendCommand('Input.dispatchMouseEvent',{type,x:b.x,y:b.y,button:'left',clickCount:1})}
+ await scroll(1e6);await expect(claude,'Antigravity back at the bottom',g=>g.bar[0]?.text===whole2)
+ {const b=await until(()=>button(claude),'Antigravity button');assert(Math.abs(b.mid*cr-(cr-3.5))<.6&&b.right>0,'on the line above the input '+JSON.stringify(b))}
+ await shot('question-button-agy')
+ await press(claude);await expect(claude,'button shows the question',g=>g.rows[0]?.text.replace(/\n/g,' ')===whole2&&!g.bar.length)
+ await press(claude);await expect(claude,'button again shows the one before',g=>g.rows[0]?.text==='첫 질문입니다\n\n둘째 문단입니다'&&!g.bar.length)
+ await until(async()=>!(await button(claude)),'no button above the first question')
  await scroll(1e6);await show(claude,'\r\n$ ls\r\n'.repeat(cr));await expect(claude,'nothing in a shell',g=>!g.rows.length&&!g.bar.length)
  await left(claude);status(claude,'claude','')
 
@@ -141,11 +150,57 @@ async function run(){
  for(const k of [claude,codex])await expect(k,'nothing outside the agent',g=>!g.rows.length&&!g.bar.length)
  await show(codex,frame([],codexBox(xc),xr));await expect(codex,'comes back',g=>g.bar.length===1)
 
+ // An agent that scrolls itself, as Claude Code does: a wheel notch pins the question above, a click on the pin goes there.
+ assert(!(await button(claude)),'no button outside an agent')
+ const fake=`${home}/fake.py`,mouseLog=`${home}/mouse.log`
+ fs.writeFileSync(fake,`
+import os,re,sys,termios,tty
+cols,rows=${cc},${cr}
+q=lambda s:('q',s)
+L=[]
+for name in ('하나','둘','셋'):
+    L+=[q('질문 '+name)]+['답변 %s %d'%(name,i) for i in range(rows*2)]
+view=rows-3; end=len(L)-view; at=end
+def band(s): return '\\x1b[48;2;18;58;99m❯ '+s+' '*(cols-2-sum(2 if ord(c)>0x10ff else 1 for c in s))+'\\x1b[0m'
+def draw():
+    out=[band(x[1]) if isinstance(x,tuple) else x for x in L[at:at+view]]
+    if at<end and not isinstance(L[at],tuple):
+        p=[x for x in L[:at] if isinstance(x,tuple)]
+        if p: out[0]=band(p[-1][1])
+    out+=['─'*cols,'❯\\xa0','─'*cols]
+    os.write(1,('\\x1b[H\\x1b[2J'+'\\r\\n'.join(out)).encode())
+old=termios.tcgetattr(0); tty.setraw(0); os.write(1,b'\\x1b[?1049h\\x1b[?1003h\\x1b[?1006h'); draw()
+log=open('${mouseLog}','w')
+while True:
+    d=os.read(0,4096).decode('utf8','ignore')
+    if '\\x03' in d: break
+    for b,x,y,e in re.findall(r'\\x1b\\[<(\\d+);(\\d+);(\\d+)([Mm])',d):
+        b,y=int(b),int(y)
+        if b!=35: log.write('%d %d %s\\n'%(b,y,e)); log.flush()
+        if b==64: at=max(0,at-3)
+        elif b==0 and e=='M' and y==1 and at<end and not isinstance(L[at],tuple):
+            p=[i for i in range(at) if isinstance(L[i],tuple)]
+            if p: at=p[-1]
+        else: continue
+        draw()
+termios.tcsetattr(0,termios.TCSADRAIN,old); os.write(1,b'\\x1b[?1003l\\x1b[?1006l\\x1b[?1049l')
+`)
+ status(claude,'claude','질문 셋',false);await type(claude,'\x03');await delay(300);await type(claude,`python3 ${fake}\r`)
+ await expect(claude,'fake agent at the bottom',g=>g.bar[0]?.text==='질문 셋'&&!g.rows.length)
+ {const b=await until(()=>button(claude),'button of an agent');assert(Math.abs(b.mid*cr-(cr-2.5))<.6,'on the line above the input '+JSON.stringify(b))}
+ await shot('question-button')
+ const topRow=()=>js(`const t=window.__paneManagers.get('${claude.split(':')[0]}').getPanes().find(p=>p.leafId==='${claude.split(':')[1]}').terminal,b=t.buffer.active;return [0,1].map(y=>b.getLine(b.viewportY+y).translateToString(true).trim())`)
+ for(const name of ['셋','둘','하나']){await press(claude);await until(async()=>{const [a,b]=await topRow();return a==='❯ 질문 '+name&&b==='답변 '+name+' 0'},'jump to '+name+' '+JSON.stringify(await topRow()));await expect(claude,'nothing of the answer covered',g=>g.rows[0]?.text==='질문 '+name&&!g.bar.length&&g.rows[0].top+g.rows[0].height<=g.height/cr+1);await delay(700)}
+ await shot('question-button-top')
+ await press(claude);await delay(900);assert.equal((await topRow())[1],'답변 하나 0','stays at the first question')
+ {const l=fs.readFileSync(mouseLog,'utf8').trim().split('\n').filter(x=>!x.startsWith('64 '));assert.equal(l.length,6,'the agent gets only the clicks on its pin '+l);assert(l.every(x=>x.startsWith('0 1 ')))}
+ await type(claude,'\x03');await delay(400);await type(claude,`while read f; do cat "$f"; done\r`)
+
  // Without a transcript the status row's text is used; with neither there is no bar.
  status(codex,'codex','기록 없는 질문',false);await expect(codex,'status row only',g=>['기록 없는 질문'].includes(g.bar[0]?.text))
  for(const k of [claude,codex]){await type(k,'\x03');await delay(300);fs.rmSync(`${process.env.HOME}/size-${k.slice(-4)}`);assert.deepEqual(await size(k),sizes[k])}
  assert(!w.isVisible())
- console.log('TEST_PASS',JSON.stringify({panes:2,enlarged:true,whole:true,colours:true,mouse:true,follows:true,longScrolls:true,ownPin:true,selection:true,words:true,antigravity:true,otherPrograms:true,sizeKept:true}))
+ console.log('TEST_PASS',JSON.stringify({panes:2,enlarged:true,whole:true,colours:true,mouse:true,follows:true,longScrolls:true,ownPin:true,selection:true,words:true,antigravity:true,otherPrograms:true,button:true,sizeKept:true}))
 }
 setTimeout(()=>app.exit(7),85000)
 run().then(()=>app.quit(),e=>{console.error('TEST_FAIL',e);app.quit()})
