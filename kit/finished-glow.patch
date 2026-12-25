@@ -22,16 +22,16 @@ index 8f94232af..9815ffb09 100644
      .then((result) => {
 diff --git a/src/renderer/src/attention/finished-pane-glow.ts b/src/renderer/src/attention/finished-pane-glow.ts
 new file mode 100644
-index 00000000..8857817c
+index 00000000..46c6af5d
 --- /dev/null
 +++ b/src/renderer/src/attention/finished-pane-glow.ts
-@@ -0,0 +1,389 @@
+@@ -0,0 +1,404 @@
 +/** Orca+: a pane whose agent finished (or asks for input) glows gold until the user goes to that pane.
 + *  Unread markers cannot do this: they clear for every pane on screen, so a split never shows which one rang.
 + *  The look follows the ELDO window glow (eldo-custom/mods/glow/eldo-glow.swift).
 + *  A pane whose agent is running, itself or through its background work, wears the same look in blue.
 + *  So does one that answered while the workers it sent to other panes are still busy.
-+ *  Blue is a state, not an alert: going to the pane leaves it on until the work ends.
++ *  Blue is a state, not an alert: going to the pane leaves it on until the work ends or Escape stops it.
 + *  When the work finishes, gold rises from the bottom while the blue leaves through the top. */
 +import { useAppStore } from '@/store/index'
 +import { addAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -40,6 +40,7 @@ index 00000000..8857817c
 +import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
 +import { isAgentForegroundProcess } from '../../../shared/agent-status/process/agent-process-recognition'
 +import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
++import { isStoppedByEscape, noteEscape } from './pane-escape-stop'
 +import { findWaitingSenders } from './pane-worker-senders'
 +
 +const STYLE_ID = 'orca-plus-finished-pane-glow'
@@ -290,7 +291,12 @@ index 00000000..8857817c
 +function scanRunning(): void {
 +  const now = Date.now()
 +  const next = new Map<string, Selectors>()
++  const stopped = new Set<string>()
 +  for (const [paneKey, row] of useAppStore.getState().agentStatusByPaneKey) {
++    if (isStoppedByEscape(paneKey, row, now)) {
++      stopped.add(paneKey)
++      continue
++    }
 +    const blue = isRunning(row) ? isLive(paneKey, row, now) : waitsForGold(paneKey, row, now)
 +    const selectors = blue ? (running.get(paneKey) ?? selectorsFor(paneKey)) : null
 +    if (selectors) {
@@ -301,7 +307,7 @@ index 00000000..8857817c
 +    useAppStore.getState().agentStatusByPaneKey,
 +    next.keys()
 +  )) {
-+    const selectors = running.get(paneKey) ?? selectorsFor(paneKey)
++    const selectors = stopped.has(paneKey) ? null : (running.get(paneKey) ?? selectorsFor(paneKey))
 +    if (selectors) {
 +      next.set(paneKey, selectors)
 +    }
@@ -329,6 +335,15 @@ index 00000000..8857817c
 +/** A clock, not a subscription: a restored pane is confirmed by its terminal, not by a status change. */
 +export function installRunningPaneGlow(): void {
 +  setInterval(scanRunning, RUNNING_SCAN_MS)
++  addAppKeyListener('keydown', (event) => {
++    const paneKey =
++      event.isTrusted && event.key === 'Escape' && !event.isComposing
++        ? paneAt(event.target, running)
++        : null
++    if (paneKey !== null) {
++      noteEscape(paneKey)
++    }
++  })
 +}
 +
 +function putOut(paneKey: string): void {
@@ -344,9 +359,9 @@ index 00000000..8857817c
 +  paint()
 +}
 +
-+function glowingPaneAt(target: EventTarget | null): string | null {
++function paneAt(target: EventTarget | null, panes: Map<string, Selectors>): string | null {
 +  if (target instanceof Element) {
-+    for (const [paneKey, { pane }] of glows) {
++    for (const [paneKey, { pane }] of panes) {
 +      if (target.closest(pane)) {
 +        return paneKey
 +      }
@@ -356,7 +371,7 @@ index 00000000..8857817c
 +}
 +
 +function onUse(event: Event): void {
-+  const paneKey = event.isTrusted ? glowingPaneAt(event.target) : null
++  const paneKey = event.isTrusted ? paneAt(event.target, glows) : null
 +  if (paneKey !== null) {
 +    putOut(paneKey)
 +  }
@@ -364,12 +379,12 @@ index 00000000..8857817c
 +
 +function onFocusIn(event: FocusEvent): void {
 +  clearTimeout(dwellTimer)
-+  const paneKey = glowingPaneAt(event.target)
++  const paneKey = paneAt(event.target, glows)
 +  if (paneKey === null || performance.now() - windowFocusedAt < WINDOW_FOCUS_GRACE_MS) {
 +    return
 +  }
 +  dwellTimer = setTimeout(() => {
-+    if (document.hasFocus() && glowingPaneAt(document.activeElement) === paneKey) {
++    if (document.hasFocus() && paneAt(document.activeElement, glows) === paneKey) {
 +      putOut(paneKey)
 +    }
 +  }, DWELL_MS)
@@ -414,6 +429,41 @@ index 00000000..8857817c
 +  // Work left behind the answer keeps the pane blue; settle that first so gold does not flash.
 +  scanRunning()
 +  paint()
++}
+diff --git a/src/renderer/src/attention/pane-escape-stop.ts b/src/renderer/src/attention/pane-escape-stop.ts
+new file mode 100644
+index 00000000..80fc5258
+--- /dev/null
++++ b/src/renderer/src/attention/pane-escape-stop.ts
+@@ -0,0 +1,29 @@
++/** Orca+: Escape ends an agent's turn but not the shells and workers it left behind, which would keep its pane blue.
++ *  The user has stopped looking at that work, so the pane goes dark until the agent itself works again. */
++import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
++
++/** Escape also closes menus; it stopped the turn only if the agent comes to rest this soon after. */
++const CONFIRM_MS = 5_000
++
++const pressedAt = new Map<string, number>()
++/** The rest that Escape led to, by the time it began. */
++const stopped = new Map<string, number>()
++
++export function noteEscape(paneKey: string): void {
++  pressedAt.set(paneKey, Date.now())
++}
++
++/** Asked on every scan, for every row. */
++export function isStoppedByEscape(paneKey: string, row: AgentStatusEntry, now: number): boolean {
++  const pressed = pressedAt.get(paneKey)
++  const agent = row.mainAgent ?? row
++  if (agent.state === 'working') {
++    stopped.delete(paneKey)
++  } else if (pressed !== undefined && now - pressed < CONFIRM_MS) {
++    stopped.set(paneKey, agent.stateStartedAt)
++  }
++  if (pressed !== undefined && (agent.state !== 'working' || now - pressed >= CONFIRM_MS)) {
++    pressedAt.delete(paneKey)
++  }
++  return stopped.get(paneKey) === agent.stateStartedAt
 +}
 diff --git a/src/renderer/src/attention/pane-worker-senders.ts b/src/renderer/src/attention/pane-worker-senders.ts
 new file mode 100644
