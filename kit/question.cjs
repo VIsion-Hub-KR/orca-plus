@@ -45,6 +45,8 @@ async function run(){
  const turn=(agent,question,rows)=>{log[agent]('user',question);for(let i=0;i<rows;i++)log[agent]('assistant',`작업 ${row}`)}
  const status=(paneKey,agentType,prompt,known=true)=>{const at=Date.now();wc.send('agentStatus:set',{state:'working',prompt,...(known?{providerSession:{key:'session_id',id:ids[agentType],transcriptPath:paths[agentType]}}:{}),agentType,paneKey,tabId:paneKey.split(':')[0],worktreeId,connectionId:null,receivedAt:at,stateStartedAt:at})}
  const size=async key=>{const f=`${process.env.HOME}/size-${key.slice(-4)}`;let sent=0;return until(async()=>{if(Date.now()-sent>3000){sent=Date.now();await type(key,`stty size > ${f}\r`)}return fs.existsSync(f)&&/^\d+ \d+/.test(fs.readFileSync(f,'utf8'))&&fs.readFileSync(f,'utf8').trim().split(' ').map(Number)},'size')}
+ // On a busy computer the shell is not back at once; what is typed before would go to the program that just ended.
+ const stop=async key=>{await type(key,'\x03');await delay(300);fs.rmSync(`${process.env.HOME}/size-${key.slice(-4)}`,{force:true});return size(key)}
  const sizes={[claude]:await size(claude),[codex]:await size(codex)}
  // Each pane shows the frame file it is told to.
  for(const k of [claude,codex])await type(k,`stty -echo; while read f; do cat "$f"; done\r`)
@@ -183,6 +185,7 @@ log=open('${mouseLog}','w')
 while True:
     d=os.read(0,4096).decode('utf8','ignore')
     if '\\x03' in d: break
+    if re.search('[∫©gbㅎㅠ]|\\x1b[gb]',d): log.write('key\\n'); log.flush()
     if '\\x1b[1;5F' in d: at=end; draw()
     for b,x,y,e in re.findall(r'\\x1b\\[<(\\d+);(\\d+);(\\d+)([Mm])',d):
         b,y=int(b),int(y)
@@ -196,7 +199,7 @@ while True:
         draw()
 termios.tcsetattr(0,termios.TCSADRAIN,old); os.write(1,b'\\x1b[?1003l\\x1b[?1006l\\x1b[?1049l')
 `)
- status(claude,'claude','질문 셋',false);await type(claude,'\x03');await delay(300);await type(claude,`python3 ${fake}\r`)
+ status(claude,'claude','질문 셋',false);await stop(claude);await type(claude,`python3 ${fake}\r`)
  await expect(claude,'fake agent at the bottom',g=>g.bar[0]?.text==='질문 셋'&&!g.rows.length)
  {const b=await until(()=>button(claude),'button of an agent');assert(b.right>=34&&b.right<40&&b.mid*cr<cr-3&&b.mid*cr>cr-5.5,'right above the input '+JSON.stringify(b))}
  await shot('question-button')
@@ -210,8 +213,20 @@ termios.tcsetattr(0,termios.TCSADRAIN,old); os.write(1,b'\\x1b[?1003l\\x1b[?1006
  for(const name of ['둘','셋']){await press(claude,'down');let g;try{await until(async()=>{g=await at(name);return g.text==='질문 '+name&&g.count===1&&g.row!==undefined&&Math.abs(g.gap-1)<.06},'jump')}catch{throw Error('down to '+name+' '+JSON.stringify(g))}}
  await shot('question-button-down')
  for(let i=0;i<2;i++){await press(claude,'down');await expect(claude,'down to the end',g=>g.bar[0]?.text==='질문 셋'&&g.gaps===1);await until(()=>js(`const b=window.__paneManagers.get('${claude.split(':')[0]}').getPanes().find(p=>p.leafId==='${claude.split(':')[1]}').terminal.buffer.active;return [...Array(${cr}).keys()].some(y=>b.getLine(b.viewportY+y).translateToString(true)==='답변 셋 ${cr*2-1}')`),'the last line of the answer');await delay(600)}
- await type(claude,'\x03');await delay(400);await type(claude,`while read f; do cat "$f"; done\r`)
+ // Option+G and Option+B do the same for the pane the cursor is in, also while Korean is being composed.
+ const cursor=k=>js(`${leafOf(k)}.querySelector('.xterm-helper-textarea').focus()`),chord=k=>{for(const type of ['keyDown','keyUp'])wc.sendInputEvent({type,keyCode:k,modifiers:['alt']})}
+ const raw=extra=>{const event={defaultPrevented:false,preventDefault(){this.defaultPrevented=true}};wc.emit('before-input-event',event,{type:'keyDown',code:'KeyG',key:'©',meta:false,alt:true,control:false,shift:false,isAutoRepeat:false,isComposing:false,...extra});return event.defaultPrevented}
+ const arrive=async name=>{let g;try{await until(async()=>{g=await at(name);return g.text==='질문 '+name&&g.count===1&&g.row!==undefined&&g.gap>=-.02},'key')}catch{throw Error('key to '+name+' '+JSON.stringify(g))}await delay(500)}
+ await cursor(claude);await delay(500)
+ chord('g');await arrive('셋');chord('g');await arrive('둘');chord('b');await arrive('셋')
+ assert(raw({code:'KeyG',key:'ㅎ',isComposing:true}),'while composing');await arrive('둘')
+ assert(raw({isAutoRepeat:true}),'a held key is not typed');await delay(700);assert.equal((await at('둘')).text,'질문 둘','a held key goes one question')
+ for(const extra of [{alt:false},{shift:true},{control:true},{code:'KeyV',key:'√'}])assert(!raw(extra),'other keys pass '+JSON.stringify(extra))
+ assert(!fs.readFileSync(mouseLog,'utf8').includes('key'),'the agent never gets the keys')
+ await stop(claude);await type(claude,`while read f; do cat "$f"; done\r`)
 
+ // A shell keeps its own Option+B.
+ status(claude,'claude','');await until(async()=>!(await button(claude)),'no buttons in a shell');await delay(500);assert(!raw({code:'KeyB',key:'∫'})&&!raw({}),'a shell keeps the keys')
  // Without a transcript the status row's text is used; with neither there is no bar.
  status(codex,'codex','기록 없는 질문',false);await expect(codex,'status row only',g=>['기록 없는 질문'].includes(g.bar[0]?.text))
  // Zoomed, a question keeps its proportion to the text around it: 13 and 20 of 16 are 81% and 125%.
@@ -219,9 +234,9 @@ termios.tcsetattr(0,termios.TCSADRAIN,old); os.write(1,b'\\x1b[?1003l\\x1b[?1006
   const g=await expect(codex,'zoomed to '+to,g=>Math.abs(g.bar[0]?.size-want)<.05),b=g.bar[0],pad=12*want/21
   assert(Math.abs(b.line/b.size-1.25)<.01&&b.above>=pad-.5&&b.below>=pad-.5&&Math.abs(b.above-b.below)<1.5&&b.hidden<=0,'even when zoomed '+to+JSON.stringify(b))
   if(to!==8)await shot('question-zoom-'+(to??16))}
- for(const k of [claude,codex]){await type(k,'\x03');await delay(300);fs.rmSync(`${process.env.HOME}/size-${k.slice(-4)}`);assert.deepEqual(await size(k),sizes[k])}
+ for(const k of [claude,codex]){assert.deepEqual(await stop(k),sizes[k])}
  assert(!w.isVisible())
- console.log('TEST_PASS',JSON.stringify({panes:2,enlarged:true,whole:true,colours:true,mouse:true,follows:true,longScrolls:true,ownPin:true,selection:true,words:true,antigravity:true,otherPrograms:true,button:true,zoom:true,sizeKept:true}))
+ console.log('TEST_PASS',JSON.stringify({panes:2,enlarged:true,whole:true,colours:true,mouse:true,follows:true,longScrolls:true,ownPin:true,selection:true,words:true,antigravity:true,otherPrograms:true,button:true,zoom:true,keys:true,sizeKept:true}))
 }
 setTimeout(()=>app.exit(7),85000)
 run().then(()=>app.quit(),e=>{console.error('TEST_FAIL',e);app.quit()})

@@ -1,3 +1,82 @@
+diff --git a/src/main/window/app-window-registry.ts b/src/main/window/app-window-registry.ts
+index 167cfd8b..4a39a1bc 100644
+--- a/src/main/window/app-window-registry.ts
++++ b/src/main/window/app-window-registry.ts
+@@ -166,6 +166,13 @@ export function registerAppWindow(
+     }
+   }
+ 
++  // Only while the cursor is in an agent's pane; elsewhere Option+B is a word back and Option+G a character.
++  let canJumpToQuestion = false
++  const notePaneMessage = (_event: Electron.Event, channel: string, value: unknown): void => {
++    if (channel === 'terminal:can-jump-to-question') {
++      canJumpToQuestion = value === true
++    }
++  }
+   const handleTerminalShortcuts = (event: Electron.Event, input: Electron.Input): void => {
+     if (
+       process.platform !== 'darwin' ||
+@@ -183,6 +190,13 @@ export function registerAppWindow(
+       return
+     }
+     if (!input.meta) {
++      // Option+G and Option+B lead to the question above and below; physical keys, so Korean input works too.
++      if (canJumpToQuestion && !input.shift && (input.code === 'KeyG' || input.code === 'KeyB')) {
++        event.preventDefault()
++        if (!input.isAutoRepeat) {
++          contents.send('terminal:jump-to-question', input.code === 'KeyG' ? -1 : 1)
++        }
++      }
+       return
+     }
+     // Only these physical chords may bypass the editor and IME capture guards.
+@@ -206,6 +220,7 @@ export function registerAppWindow(
+   }
+   if (entry.trust === 'full' && process.platform === 'darwin') {
+     contents.on('before-input-event', handleTerminalShortcuts)
++    contents.on('ipc-message', notePaneMessage)
+   }
+   const onRendererGone = (): void => {
+     if (entriesByWebContentsId.get(entry.webContentsId) === entry) {
+@@ -229,6 +244,7 @@ export function registerAppWindow(
+     unregistered = true
+     if (typeof contents.off === 'function') {
+       contents.off('before-input-event', handleTerminalShortcuts)
++      contents.off('ipc-message', notePaneMessage)
+       contents.off('render-process-gone', onRendererGone)
+       contents.off('did-finish-load', onRendererLoaded)
+     }
+diff --git a/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts b/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
+index db082d56..b091526e 100644
+--- a/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
++++ b/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
+@@ -104,6 +104,13 @@ export const uiClipboardAndWindowControlsApi = {
+     subscribeToIpc('terminal:cycle-panes', (_event: Electron.IpcRendererEvent, step: 1 | -1) =>
+       callback(step)
+     ),
++  onJumpToQuestion: (callback: (step: 1 | -1) => void): (() => void) =>
++    subscribeToIpc('terminal:jump-to-question', (_event: Electron.IpcRendererEvent, step: 1 | -1) =>
++      callback(step)
++    ),
++  setCanJumpToQuestion: (can: boolean): void => {
++    ipcRenderer.send('terminal:can-jump-to-question', can)
++  },
+   onAllTerminalZoom: (callback: (size: number | null) => void): (() => void) =>
+     subscribeToIpc('terminal:zoom-all', (_event: Electron.IpcRendererEvent, size: number | null) =>
+       callback(size)
+diff --git a/src/preload/api/window-ui/ui-command-event-api.ts b/src/preload/api/window-ui/ui-command-event-api.ts
+index 4728c077..90dda3be 100644
+--- a/src/preload/api/window-ui/ui-command-event-api.ts
++++ b/src/preload/api/window-ui/ui-command-event-api.ts
+@@ -306,6 +306,8 @@ export type UiCommandEventApi = {
+   respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
+   onEqualizeGroups?: (callback: (axis: 'horizontal' | 'vertical') => void) => () => void
+   onCyclePanes?: (callback: (step: 1 | -1) => void) => () => void
++  onJumpToQuestion?: (callback: (step: 1 | -1) => void) => () => void
++  setCanJumpToQuestion?: (can: boolean) => void
+   onAllTerminalZoom?: (callback: (size: number | null) => void) => () => void
+   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
+   onSystemResumed: (callback: () => void) => () => void
 diff --git a/src/renderer/src/attention/pane-question-antigravity.ts b/src/renderer/src/attention/pane-question-antigravity.ts
 new file mode 100644
 index 00000000..d95c054a
@@ -122,204 +201,120 @@ index 00000000..d95c054a
 +  )
 +  return { blocks, composer, last }
 +}
-diff --git a/src/renderer/src/attention/pane-question-history.ts b/src/renderer/src/attention/pane-question-history.ts
+diff --git a/src/renderer/src/attention/pane-question-buttons.ts b/src/renderer/src/attention/pane-question-buttons.ts
 new file mode 100644
-index 00000000..2ab3d2e8
+index 00000000..45e3e656
 --- /dev/null
-+++ b/src/renderer/src/attention/pane-question-history.ts
-@@ -0,0 +1,193 @@
-+/** Orca+: the full text of what the user asked in a terminal agent's session.
-+ *  The status row keeps only the last question, cut at 200 characters, and an Orca restart can empty it;
-+ *  the agent's own pinned line is cut to one row. The transcript has every question whole. */
-+import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
-+import { isKnownHarnessInjectedUserTurnText } from '../../../shared/agent-session/journal/harness-injected-user-turns'
-+import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
++++ b/src/renderer/src/attention/pane-question-buttons.ts
+@@ -0,0 +1,109 @@
++/** Orca+: two round buttons above an agent's input box that lead to the question before and the one after. */
++import type { Terminal } from '@xterm/xterm'
++import { jumpToQuestion, type RowsOf } from './pane-question-jump'
++import type { Screen } from './pane-question-screen'
 +
-+const PAGE = 80
-+/** One long turn can hold hundreds of tool rows; this many pages cover it in about 0.1s. */
-+const MAX_PAGES = 12
-+const RETRY_MS = 2_000
-+/** The agent writes a question a moment after sending it; a command never appears at all. */
-+const MAX_RETRIES = 5
-+/** Length at which the status row cuts a question. */
-+const STATUS_LIMIT = 200
-+
-+type History = {
-+  asked: Map<string, { order: number; text: string }>
-+  /** The texts of `asked`, oldest first. */
-+  texts: string[]
-+  /** What the transcript was last read for; a new turn reads it again. */
-+  stamp?: string
-+  readAt: number
-+  retries: number
-+  reading: boolean
-+  /** Where older rows continue; undefined once the start is reached or nothing was read. */
-+  before?: number
-+  missed: Set<string>
-+  /** Order of the newest row seen, so a refresh knows how far back it must read. */
-+  newest?: number
++/** The row above the input box: a line across the pane or an empty row, so nothing is covered there.
++ *  Where the terminal itself scrolls it is the box's place at the bottom, so the buttons stay put for a second press. */
++export function findRowAboveInput(terminal: Terminal, { blocks }: Screen): number | null {
++  const buffer = terminal.buffer.active
++  const isAtBottom = buffer.viewportY === buffer.baseY
++  const textAt = (y: number): string =>
++    buffer.getLine(buffer.baseY + y)?.translateToString(true) ?? ''
++  for (let y = terminal.rows - 1; y > 0; y -= 1) {
++    const isQuestion = isAtBottom && blocks.some(({ top, end }) => y >= top && y < end)
++    if (!isQuestion && /^\s{0,4}[❯›>!]/.test(textAt(y))) {
++      return /^\s*(─{8}.*)?$/.test(textAt(y - 1)) ? y - 1 : null
++    }
++  }
++  return null
 +}
 +
-+const histories = new Map<string, History>()
++const SIZE = 26
++const RIGHT = 4
++const GAP = 6
++/** Up from the middle of the line above the input box, clear of the icon Orca floats in the corner of its window. */
++const RISE = 24
 +
-+/** Agents wrap and trim questions their own way, so only the letters are compared. */
-+const letters = (text: string): string => text.replace(/\s+/g, '').replace(/…$/, '')
++type Buttons = { up: HTMLElement; down: HTMLElement; rowsOf: RowsOf }
++const buttons = new WeakMap<Terminal, Buttons>()
 +
-+function questionText(message: NativeChatMessage): string {
-+  const text = message.blocks
-+    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
-+    .join('\n')
-+    .trim()
-+  // Claude files the path of each pasted image as a user row of its own.
-+  return isKnownHarnessInjectedUserTurnText(text) || text.startsWith('[Image: source: ') ? '' : text
++function createButton(name: string, arrow: string, title: string, press: () => void): HTMLElement {
++  const button = document.createElement('div')
++  button.className = `orca-plus-question-${name}`
++  button.textContent = arrow
++  button.title = title
++  Object.assign(button.style, {
++    position: 'absolute',
++    zIndex: '6',
++    boxSizing: 'border-box',
++    width: `${SIZE}px`,
++    height: `${SIZE}px`,
++    borderRadius: '50%',
++    border: '1px solid #4f8fd6',
++    background: '#123a63',
++    color: '#fff',
++    fontFamily: `Pretendard, 'Pretendard Variable', 'Apple SD Gothic Neo', sans-serif`,
++    fontSize: '15px',
++    fontWeight: '600',
++    lineHeight: `${SIZE - 2}px`,
++    textAlign: 'center',
++    cursor: 'pointer',
++    userSelect: 'none'
++  })
++  // The terminal would take the press for a selection or hand it to the agent.
++  for (const type of ['mousedown', 'mouseup', 'dblclick']) {
++    button.addEventListener(type, (event) => {
++      event.preventDefault()
++      event.stopPropagation()
++    })
++  }
++  button.addEventListener('click', (event) => {
++    event.stopPropagation()
++    press()
++  })
++  return button
 +}
 +
-+async function read(
-+  history: History,
-+  row: AgentStatusEntry,
-+  from: number | undefined,
-+  enough: () => boolean
-+): Promise<void> {
-+  const session = row.providerSession
-+  if (!session || !row.agentType) {
++function createButtons(terminal: Terminal, rowsOf: RowsOf): Buttons {
++  const jump = (step: 1 | -1) => () => void jumpToQuestion(terminal, made.rowsOf, step)
++  const made: Buttons = {
++    rowsOf,
++    up: createButton('up', '↑', '위 질문으로 이동 (⌥G)', jump(-1)),
++    down: createButton('down', '↓', '아래 질문으로 이동, 더 없으면 맨 아래로 (⌥B)', jump(1))
++  }
++  buttons.set(terminal, made)
++  return made
++}
++
++function place(button: HTMLElement, screen: HTMLElement, top: number, right: number): void {
++  const style = { top: `${top}px`, right: `${right}px` }
++  if (button.style.top !== style.top || button.style.right !== style.right) {
++    Object.assign(button.style, style)
++  }
++  if (button.parentElement !== screen) {
++    screen.append(button)
++  }
++}
++
++/** Keeps the same buttons through redraws, or a press that spans one would be lost. */
++export function placeJumpButtons(
++  terminal: Terminal,
++  screen: HTMLElement,
++  seen: Screen | null,
++  rowsOf: RowsOf
++): void {
++  const row = seen?.composer ? findRowAboveInput(terminal, seen) : null
++  if (row === null) {
++    buttons.get(terminal)?.up.remove()
++    buttons.get(terminal)?.down.remove()
 +    return
 +  }
-+  let before = from
-+  const known = from === undefined ? history.newest : undefined
-+  for (let page = 0; page < MAX_PAGES; page += 1) {
-+    const result = await window.api.nativeChat.readSession(
-+      row.agentType,
-+      session.id,
-+      PAGE,
-+      session.transcriptPath,
-+      before === undefined ? undefined : { beforeOffset: before }
-+    )
-+    if ('error' in result) {
-+      return
-+    }
-+    let oldest = Infinity
-+    result.messages.forEach((message, index) => {
-+      const order = message.transcriptOrder ?? message.transcriptOffset ?? index
-+      oldest = Math.min(oldest, order)
-+      history.newest = Math.max(history.newest ?? order, order)
-+      const text = message.role === 'user' ? questionText(message) : ''
-+      if (text) {
-+        history.asked.set(message.id, { order, text })
-+      }
-+    })
-+    history.texts = [...history.asked.values()]
-+      .sort((a, b) => a.order - b.order)
-+      .map(({ text }) => text)
-+    before = result.hasMore ? result.beforeOffset : undefined
-+    if (from !== undefined || history.before === undefined || page > 0) {
-+      history.before = before
-+    }
-+    // One turn can outrun a page, so a refresh goes on until it meets rows it has seen.
-+    if (before === undefined || (enough() && (known === undefined || oldest <= known))) {
-+      return
-+    }
-+  }
-+}
-+
-+function start(history: History, work: Promise<void>): void {
-+  history.reading = true
-+  const done = (): void => {
-+    history.reading = false
-+    history.readAt = Date.now()
-+  }
-+  work.then(done, done)
-+}
-+
-+function historyOf(row: AgentStatusEntry): History | null {
-+  // A pane on another host keeps its transcript there; Antigravity's is not readable, but its screen has it all.
-+  if (!row.providerSession || row.connectionId || row.agentType === 'antigravity') {
-+    return null
-+  }
-+  const key = `${row.agentType}:${row.providerSession.id}`
-+  let history = histories.get(key)
-+  if (!history) {
-+    history = {
-+      asked: new Map(),
-+      texts: [],
-+      readAt: 0,
-+      retries: 0,
-+      reading: false,
-+      missed: new Set()
-+    }
-+    histories.set(key, history)
-+  }
-+  return history
-+}
-+
-+/** The question an agent shows as `shown`: the same text, one cut with an ellipsis, or a first line. */
-+function findShown(texts: string[], shown: string): string | undefined {
-+  const start = letters(shown)
-+  const same = texts.findLast((text) => letters(text) === start)
-+  return (
-+    same ??
-+    texts.findLast((text) =>
-+      shown.trimEnd().endsWith('…')
-+        ? letters(text).startsWith(start)
-+        : letters(text.split('\n', 1)[0]) === start
-+    )
-+  )
-+}
-+
-+/** The whole question shown as `shown`, or null while it is unknown; older rows are fetched once for it. */
-+export function wholeQuestion(row: AgentStatusEntry, shown: string): string | null {
-+  const history = historyOf(row)
-+  if (!history || !shown.trim()) {
-+    return null
-+  }
-+  const found = findShown(history.texts, shown)
-+  if (
-+    found === undefined &&
-+    !history.reading &&
-+    history.before !== undefined &&
-+    !history.missed.has(shown)
-+  ) {
-+    history.missed.add(shown)
-+    const enough = (): boolean => findShown(history.texts, shown) !== undefined
-+    start(history, read(history, row, history.before, enough))
-+  }
-+  return found ?? null
-+}
-+
-+/** The question shown on `rows` as it was typed, or null when it is unknown or shown only in part. */
-+export function typedQuestion(row: AgentStatusEntry, rows: string[]): string | null {
-+  const shown = letters(rows.join(''))
-+  return historyOf(row)?.texts.findLast((text) => letters(text) === shown) ?? null
-+}
-+
-+function isSameQuestion(text: string, prompt: string): boolean {
-+  return prompt.length < STATUS_LIMIT - 1
-+    ? letters(text) === letters(prompt)
-+    : letters(text).startsWith(letters(prompt))
-+}
-+
-+/** The last question asked in the pane, whole; the status row's short copy fills in until it is read. */
-+export function lastQuestion(row: AgentStatusEntry): string {
-+  const history = historyOf(row)
-+  if (!history) {
-+    return row.prompt
-+  }
-+  const last = history.texts.at(-1)
-+  // An empty prompt means the host forgot it, not that nothing was asked.
-+  const behind = last === undefined || (row.prompt !== '' && !isSameQuestion(last, row.prompt))
-+  const stamp = [row.prompt, row.state, row.stateStartedAt, row.turnStartedAt].join('|')
-+  if (!history.reading) {
-+    const isNew = stamp !== history.stamp
-+    const retry = behind && history.retries < MAX_RETRIES && Date.now() - history.readAt > RETRY_MS
-+    if (isNew || retry) {
-+      history.stamp = stamp
-+      history.retries = isNew ? 0 : history.retries + 1
-+      start(
-+        history,
-+        read(history, row, undefined, () => history.asked.size > 0)
-+      )
-+    }
-+  }
-+  return behind ? row.prompt || (last ?? '') : last
++  const made = buttons.get(terminal) ?? createButtons(terminal, rowsOf)
++  made.rowsOf = rowsOf
++  const { up, down } = made
++  const cell = screen.clientHeight / terminal.rows
++  const top = Math.max(0, (row + 0.5) * cell - RISE - SIZE)
++  place(up, screen, top, RIGHT + SIZE + GAP)
++  place(down, screen, top, RIGHT)
 +}
 diff --git a/src/renderer/src/attention/pane-question-draw.ts b/src/renderer/src/attention/pane-question-draw.ts
 new file mode 100644
@@ -519,6 +514,205 @@ index 00000000..9a8a07e0
 +      background
 +    })
 +  )
++}
+diff --git a/src/renderer/src/attention/pane-question-history.ts b/src/renderer/src/attention/pane-question-history.ts
+new file mode 100644
+index 00000000..2ab3d2e8
+--- /dev/null
++++ b/src/renderer/src/attention/pane-question-history.ts
+@@ -0,0 +1,193 @@
++/** Orca+: the full text of what the user asked in a terminal agent's session.
++ *  The status row keeps only the last question, cut at 200 characters, and an Orca restart can empty it;
++ *  the agent's own pinned line is cut to one row. The transcript has every question whole. */
++import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
++import { isKnownHarnessInjectedUserTurnText } from '../../../shared/agent-session/journal/harness-injected-user-turns'
++import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
++
++const PAGE = 80
++/** One long turn can hold hundreds of tool rows; this many pages cover it in about 0.1s. */
++const MAX_PAGES = 12
++const RETRY_MS = 2_000
++/** The agent writes a question a moment after sending it; a command never appears at all. */
++const MAX_RETRIES = 5
++/** Length at which the status row cuts a question. */
++const STATUS_LIMIT = 200
++
++type History = {
++  asked: Map<string, { order: number; text: string }>
++  /** The texts of `asked`, oldest first. */
++  texts: string[]
++  /** What the transcript was last read for; a new turn reads it again. */
++  stamp?: string
++  readAt: number
++  retries: number
++  reading: boolean
++  /** Where older rows continue; undefined once the start is reached or nothing was read. */
++  before?: number
++  missed: Set<string>
++  /** Order of the newest row seen, so a refresh knows how far back it must read. */
++  newest?: number
++}
++
++const histories = new Map<string, History>()
++
++/** Agents wrap and trim questions their own way, so only the letters are compared. */
++const letters = (text: string): string => text.replace(/\s+/g, '').replace(/…$/, '')
++
++function questionText(message: NativeChatMessage): string {
++  const text = message.blocks
++    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
++    .join('\n')
++    .trim()
++  // Claude files the path of each pasted image as a user row of its own.
++  return isKnownHarnessInjectedUserTurnText(text) || text.startsWith('[Image: source: ') ? '' : text
++}
++
++async function read(
++  history: History,
++  row: AgentStatusEntry,
++  from: number | undefined,
++  enough: () => boolean
++): Promise<void> {
++  const session = row.providerSession
++  if (!session || !row.agentType) {
++    return
++  }
++  let before = from
++  const known = from === undefined ? history.newest : undefined
++  for (let page = 0; page < MAX_PAGES; page += 1) {
++    const result = await window.api.nativeChat.readSession(
++      row.agentType,
++      session.id,
++      PAGE,
++      session.transcriptPath,
++      before === undefined ? undefined : { beforeOffset: before }
++    )
++    if ('error' in result) {
++      return
++    }
++    let oldest = Infinity
++    result.messages.forEach((message, index) => {
++      const order = message.transcriptOrder ?? message.transcriptOffset ?? index
++      oldest = Math.min(oldest, order)
++      history.newest = Math.max(history.newest ?? order, order)
++      const text = message.role === 'user' ? questionText(message) : ''
++      if (text) {
++        history.asked.set(message.id, { order, text })
++      }
++    })
++    history.texts = [...history.asked.values()]
++      .sort((a, b) => a.order - b.order)
++      .map(({ text }) => text)
++    before = result.hasMore ? result.beforeOffset : undefined
++    if (from !== undefined || history.before === undefined || page > 0) {
++      history.before = before
++    }
++    // One turn can outrun a page, so a refresh goes on until it meets rows it has seen.
++    if (before === undefined || (enough() && (known === undefined || oldest <= known))) {
++      return
++    }
++  }
++}
++
++function start(history: History, work: Promise<void>): void {
++  history.reading = true
++  const done = (): void => {
++    history.reading = false
++    history.readAt = Date.now()
++  }
++  work.then(done, done)
++}
++
++function historyOf(row: AgentStatusEntry): History | null {
++  // A pane on another host keeps its transcript there; Antigravity's is not readable, but its screen has it all.
++  if (!row.providerSession || row.connectionId || row.agentType === 'antigravity') {
++    return null
++  }
++  const key = `${row.agentType}:${row.providerSession.id}`
++  let history = histories.get(key)
++  if (!history) {
++    history = {
++      asked: new Map(),
++      texts: [],
++      readAt: 0,
++      retries: 0,
++      reading: false,
++      missed: new Set()
++    }
++    histories.set(key, history)
++  }
++  return history
++}
++
++/** The question an agent shows as `shown`: the same text, one cut with an ellipsis, or a first line. */
++function findShown(texts: string[], shown: string): string | undefined {
++  const start = letters(shown)
++  const same = texts.findLast((text) => letters(text) === start)
++  return (
++    same ??
++    texts.findLast((text) =>
++      shown.trimEnd().endsWith('…')
++        ? letters(text).startsWith(start)
++        : letters(text.split('\n', 1)[0]) === start
++    )
++  )
++}
++
++/** The whole question shown as `shown`, or null while it is unknown; older rows are fetched once for it. */
++export function wholeQuestion(row: AgentStatusEntry, shown: string): string | null {
++  const history = historyOf(row)
++  if (!history || !shown.trim()) {
++    return null
++  }
++  const found = findShown(history.texts, shown)
++  if (
++    found === undefined &&
++    !history.reading &&
++    history.before !== undefined &&
++    !history.missed.has(shown)
++  ) {
++    history.missed.add(shown)
++    const enough = (): boolean => findShown(history.texts, shown) !== undefined
++    start(history, read(history, row, history.before, enough))
++  }
++  return found ?? null
++}
++
++/** The question shown on `rows` as it was typed, or null when it is unknown or shown only in part. */
++export function typedQuestion(row: AgentStatusEntry, rows: string[]): string | null {
++  const shown = letters(rows.join(''))
++  return historyOf(row)?.texts.findLast((text) => letters(text) === shown) ?? null
++}
++
++function isSameQuestion(text: string, prompt: string): boolean {
++  return prompt.length < STATUS_LIMIT - 1
++    ? letters(text) === letters(prompt)
++    : letters(text).startsWith(letters(prompt))
++}
++
++/** The last question asked in the pane, whole; the status row's short copy fills in until it is read. */
++export function lastQuestion(row: AgentStatusEntry): string {
++  const history = historyOf(row)
++  if (!history) {
++    return row.prompt
++  }
++  const last = history.texts.at(-1)
++  // An empty prompt means the host forgot it, not that nothing was asked.
++  const behind = last === undefined || (row.prompt !== '' && !isSameQuestion(last, row.prompt))
++  const stamp = [row.prompt, row.state, row.stateStartedAt, row.turnStartedAt].join('|')
++  if (!history.reading) {
++    const isNew = stamp !== history.stamp
++    const retry = behind && history.retries < MAX_RETRIES && Date.now() - history.readAt > RETRY_MS
++    if (isNew || retry) {
++      history.stamp = stamp
++      history.retries = isNew ? 0 : history.retries + 1
++      start(
++        history,
++        read(history, row, undefined, () => history.asked.size > 0)
++      )
++    }
++  }
++  return behind ? row.prompt || (last ?? '') : last
 +}
 diff --git a/src/renderer/src/attention/pane-question-jump.ts b/src/renderer/src/attention/pane-question-jump.ts
 new file mode 100644
@@ -830,120 +1024,38 @@ index 00000000..ddf83215
 +    waiting.delete(terminal)
 +  }
 +}
-diff --git a/src/renderer/src/attention/pane-question-buttons.ts b/src/renderer/src/attention/pane-question-buttons.ts
+diff --git a/src/renderer/src/attention/pane-question-keys.ts b/src/renderer/src/attention/pane-question-keys.ts
 new file mode 100644
-index 00000000..5c61acd5
+index 00000000..822912f3
 --- /dev/null
-+++ b/src/renderer/src/attention/pane-question-buttons.ts
-@@ -0,0 +1,109 @@
-+/** Orca+: two round buttons above an agent's input box that lead to the question before and the one after. */
-+import type { Terminal } from '@xterm/xterm'
-+import { jumpToQuestion, type RowsOf } from './pane-question-jump'
-+import type { Screen } from './pane-question-screen'
++++ b/src/renderer/src/attention/pane-question-keys.ts
+@@ -0,0 +1,27 @@
++/** Orca+: Option+G and Option+B press the two round buttons of the pane the cursor is in. The main process takes the
++ *  keys, before an input method or the terminal sees them, but only while this says there are buttons to press. */
 +
-+/** The row above the input box: a line across the pane or an empty row, so nothing is covered there.
-+ *  Where the terminal itself scrolls it is the box's place at the bottom, so the buttons stay put for a second press. */
-+export function findRowAboveInput(terminal: Terminal, { blocks }: Screen): number | null {
-+  const buffer = terminal.buffer.active
-+  const isAtBottom = buffer.viewportY === buffer.baseY
-+  const textAt = (y: number): string =>
-+    buffer.getLine(buffer.baseY + y)?.translateToString(true) ?? ''
-+  for (let y = terminal.rows - 1; y > 0; y -= 1) {
-+    const isQuestion = isAtBottom && blocks.some(({ top, end }) => y >= top && y < end)
-+    if (!isQuestion && /^\s{0,4}[❯›>!]/.test(textAt(y))) {
-+      return /^\s*(─{8}.*)?$/.test(textAt(y - 1)) ? y - 1 : null
++const CHECK_MS = 250
++
++function focusedButton(step: 1 | -1): HTMLElement | null {
++  const input = document.activeElement
++  if (!input?.classList.contains('xterm-helper-textarea')) {
++    return null
++  }
++  const pane = input.closest('.pane[data-leaf-id]')
++  return pane?.querySelector<HTMLElement>(`.orca-plus-question-${step < 0 ? 'up' : 'down'}`) ?? null
++}
++
++export function installPaneQuestionKeys(): void {
++  let told: boolean | null = null
++  const tell = (): void => {
++    const can = focusedButton(1) !== null
++    if (can !== told) {
++      told = can
++      window.api.ui.setCanJumpToQuestion?.(can)
 +    }
 +  }
-+  return null
-+}
-+
-+const SIZE = 26
-+const RIGHT = 4
-+const GAP = 6
-+/** Up from the middle of the line above the input box, clear of the icon Orca floats in the corner of its window. */
-+const RISE = 24
-+
-+type Buttons = { up: HTMLElement; down: HTMLElement; rowsOf: RowsOf }
-+const buttons = new WeakMap<Terminal, Buttons>()
-+
-+function createButton(name: string, arrow: string, title: string, press: () => void): HTMLElement {
-+  const button = document.createElement('div')
-+  button.className = `orca-plus-question-${name}`
-+  button.textContent = arrow
-+  button.title = title
-+  Object.assign(button.style, {
-+    position: 'absolute',
-+    zIndex: '6',
-+    boxSizing: 'border-box',
-+    width: `${SIZE}px`,
-+    height: `${SIZE}px`,
-+    borderRadius: '50%',
-+    border: '1px solid #4f8fd6',
-+    background: '#123a63',
-+    color: '#fff',
-+    fontFamily: `Pretendard, 'Pretendard Variable', 'Apple SD Gothic Neo', sans-serif`,
-+    fontSize: '15px',
-+    fontWeight: '600',
-+    lineHeight: `${SIZE - 2}px`,
-+    textAlign: 'center',
-+    cursor: 'pointer',
-+    userSelect: 'none'
-+  })
-+  // The terminal would take the press for a selection or hand it to the agent.
-+  for (const type of ['mousedown', 'mouseup', 'dblclick']) {
-+    button.addEventListener(type, (event) => {
-+      event.preventDefault()
-+      event.stopPropagation()
-+    })
-+  }
-+  button.addEventListener('click', (event) => {
-+    event.stopPropagation()
-+    press()
-+  })
-+  return button
-+}
-+
-+function createButtons(terminal: Terminal, rowsOf: RowsOf): Buttons {
-+  const jump = (step: 1 | -1) => () => void jumpToQuestion(terminal, made.rowsOf, step)
-+  const made: Buttons = {
-+    rowsOf,
-+    up: createButton('up', '↑', '위 질문으로 이동', jump(-1)),
-+    down: createButton('down', '↓', '아래 질문으로 이동 (더 없으면 맨 아래로)', jump(1))
-+  }
-+  buttons.set(terminal, made)
-+  return made
-+}
-+
-+function place(button: HTMLElement, screen: HTMLElement, top: number, right: number): void {
-+  const style = { top: `${top}px`, right: `${right}px` }
-+  if (button.style.top !== style.top || button.style.right !== style.right) {
-+    Object.assign(button.style, style)
-+  }
-+  if (button.parentElement !== screen) {
-+    screen.append(button)
-+  }
-+}
-+
-+/** Keeps the same buttons through redraws, or a press that spans one would be lost. */
-+export function placeJumpButtons(
-+  terminal: Terminal,
-+  screen: HTMLElement,
-+  seen: Screen | null,
-+  rowsOf: RowsOf
-+): void {
-+  const row = seen?.composer ? findRowAboveInput(terminal, seen) : null
-+  if (row === null) {
-+    buttons.get(terminal)?.up.remove()
-+    buttons.get(terminal)?.down.remove()
-+    return
-+  }
-+  const made = buttons.get(terminal) ?? createButtons(terminal, rowsOf)
-+  made.rowsOf = rowsOf
-+  const { up, down } = made
-+  const cell = screen.clientHeight / terminal.rows
-+  const top = Math.max(0, (row + 0.5) * cell - RISE - SIZE)
-+  place(up, screen, top, RIGHT + SIZE + GAP)
-+  place(down, screen, top, RIGHT)
++  document.addEventListener('focusin', tell)
++  setInterval(tell, CHECK_MS)
++  window.api.ui.onJumpToQuestion?.((step) => focusedButton(step)?.click())
 +}
 diff --git a/src/renderer/src/attention/pane-question-screen.ts b/src/renderer/src/attention/pane-question-screen.ts
 new file mode 100644
@@ -1046,10 +1158,10 @@ index 00000000..546c73be
 +}
 diff --git a/src/renderer/src/attention/pane-question-text.ts b/src/renderer/src/attention/pane-question-text.ts
 new file mode 100644
-index 00000000..7c8753fb
+index 00000000..1b7b465e
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-text.ts
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,183 @@
 +/** Orca+: the user's own questions stand out in a Claude Code, Codex or Antigravity terminal.
 + *  Claude Code and Codex pin the question of the part being read, but cut it to one row, and drop it at the bottom, where
 + *  the user spends most of the time. Here the whole question is drawn over the top rows in both cases.
@@ -1072,6 +1184,7 @@ index 00000000..7c8753fb
 +  type Pinned
 +} from './pane-question-draw'
 +import { placeJumpButtons } from './pane-question-buttons'
++import { installPaneQuestionKeys } from './pane-question-keys'
 +import { hasArrived, isAtQuestion, SLACK } from './pane-question-jump'
 +import { readScreen, type Block, type Screen } from './pane-question-screen'
 +
@@ -1223,6 +1336,7 @@ index 00000000..7c8753fb
 +
 +/** A clock finds new panes and questions that arrive while a terminal is still; output redraws at once. */
 +export function installPaneQuestionText(): void {
++  installPaneQuestionKeys()
 +  setInterval(() => {
 +    forEachVisibleInternalPane(({ terminal, container }) => {
 +      if (terminal.element) {
@@ -1235,11 +1349,19 @@ diff --git a/src/renderer/src/main.tsx b/src/renderer/src/main.tsx
 index b4b07f6f..1ea710c6 100644
 --- a/src/renderer/src/main.tsx
 +++ b/src/renderer/src/main.tsx
-@@ -21,2 +21,3 @@ import { installOwnerNoticeSound } from './attention/owner-notice-sound'
+@@ -19,6 +19,7 @@ import { installRelayedWslHostStatuses } from './runtime/hosts/relayed-wsl-hosts
+ import { installAppKeyboardRouter } from './lib/keyboard/app-keyboard-router'
+ import { installOwnerNoticeSound } from './attention/owner-notice-sound'
  import { installRunningPaneGlow } from './attention/finished-pane-glow'
 +import { installPaneQuestionText } from './attention/pane-question-text'
  import { I18nProvider } from './i18n/I18nProvider'
-@@ -49,2 +50,3 @@ installOwnerNoticeSound()
+ import { useTranslate } from './i18n/use-translate'
+ import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
+@@ -47,6 +48,7 @@ import.meta.hot?.dispose(disposeRelayedWslHostStatuses)
+ installAppKeyboardRouter()
+ installOwnerNoticeSound()
  installRunningPaneGlow()
 +installPaneQuestionText()
  installAutomationHostDiagnostic()
+ // Track from startup: a browser page can take focus before the lazy terminal chunk mounts.
+ trackPageFocusLossForTerminalIme()
