@@ -1,40 +1,227 @@
-diff --git a/src/renderer/src/attention/pane-question-text.ts b/src/renderer/src/attention/pane-question-text.ts
+diff --git a/src/renderer/src/attention/pane-question-history.ts b/src/renderer/src/attention/pane-question-history.ts
 new file mode 100644
-index 00000000..70214d60
+index 00000000..56122747
 --- /dev/null
-+++ b/src/renderer/src/attention/pane-question-text.ts
-@@ -0,0 +1,252 @@
-+/** Orca+: the user's own questions stand out in a Claude Code or Codex terminal.
-+ *  Both agents pin the question of the part being read, but drop it at the bottom, where the user spends most
-+ *  of the time. There the last question is drawn over the top rows, as the agents' own pinned line would be.
-+ *  Every question on screen is redrawn over its own cells, bold and larger: a terminal grid has one font size. */
++++ b/src/renderer/src/attention/pane-question-history.ts
+@@ -0,0 +1,187 @@
++/** Orca+: the full text of what the user asked in a terminal agent's session.
++ *  The status row keeps only the last question, cut at 200 characters, and an Orca restart can empty it;
++ *  the agent's own pinned line is cut to one row. The transcript has every question whole. */
++import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
++import { isKnownHarnessInjectedUserTurnText } from '../../../shared/agent-session/journal/harness-injected-user-turns'
++import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
++
++const PAGE = 80
++/** One long turn can hold hundreds of tool rows; this many pages cover it in about 0.1s. */
++const MAX_PAGES = 12
++const RETRY_MS = 2_000
++/** The agent writes a question a moment after sending it; a command never appears at all. */
++const MAX_RETRIES = 5
++/** Length at which the status row cuts a question. */
++const STATUS_LIMIT = 200
++
++type History = {
++  asked: Map<string, { order: number; text: string }>
++  /** The texts of `asked`, oldest first. */
++  texts: string[]
++  /** What the transcript was last read for; a new turn reads it again. */
++  stamp?: string
++  readAt: number
++  retries: number
++  reading: boolean
++  /** Where older rows continue; undefined once the start is reached or nothing was read. */
++  before?: number
++  missed: Set<string>
++  /** Order of the newest row seen, so a refresh knows how far back it must read. */
++  newest?: number
++}
++
++const histories = new Map<string, History>()
++
++/** Agents wrap and trim questions their own way, so only the letters are compared. */
++const letters = (text: string): string => text.replace(/\s+/g, '').replace(/…$/, '')
++
++function questionText(message: NativeChatMessage): string {
++  const text = message.blocks
++    .flatMap((block) => (block.type === 'text' ? [block.text] : []))
++    .join('\n')
++    .trim()
++  // Claude files the path of each pasted image as a user row of its own.
++  return isKnownHarnessInjectedUserTurnText(text) || text.startsWith('[Image: source: ') ? '' : text
++}
++
++async function read(
++  history: History,
++  row: AgentStatusEntry,
++  from: number | undefined,
++  enough: () => boolean
++): Promise<void> {
++  const session = row.providerSession
++  if (!session || !row.agentType) {
++    return
++  }
++  let before = from
++  const known = from === undefined ? history.newest : undefined
++  for (let page = 0; page < MAX_PAGES; page += 1) {
++    const result = await window.api.nativeChat.readSession(
++      row.agentType,
++      session.id,
++      PAGE,
++      session.transcriptPath,
++      before === undefined ? undefined : { beforeOffset: before }
++    )
++    if ('error' in result) {
++      return
++    }
++    let oldest = Infinity
++    result.messages.forEach((message, index) => {
++      const order = message.transcriptOrder ?? message.transcriptOffset ?? index
++      oldest = Math.min(oldest, order)
++      history.newest = Math.max(history.newest ?? order, order)
++      const text = message.role === 'user' ? questionText(message) : ''
++      if (text) {
++        history.asked.set(message.id, { order, text })
++      }
++    })
++    history.texts = [...history.asked.values()]
++      .sort((a, b) => a.order - b.order)
++      .map(({ text }) => text)
++    before = result.hasMore ? result.beforeOffset : undefined
++    if (from !== undefined || history.before === undefined || page > 0) {
++      history.before = before
++    }
++    // One turn can outrun a page, so a refresh goes on until it meets rows it has seen.
++    if (before === undefined || (enough() && (known === undefined || oldest <= known))) {
++      return
++    }
++  }
++}
++
++function start(history: History, work: Promise<void>): void {
++  history.reading = true
++  const done = (): void => {
++    history.reading = false
++    history.readAt = Date.now()
++  }
++  work.then(done, done)
++}
++
++function historyOf(row: AgentStatusEntry): History | null {
++  // A pane on another host keeps its transcript there.
++  if (!row.providerSession || row.connectionId) {
++    return null
++  }
++  const key = `${row.agentType}:${row.providerSession.id}`
++  let history = histories.get(key)
++  if (!history) {
++    history = {
++      asked: new Map(),
++      texts: [],
++      readAt: 0,
++      retries: 0,
++      reading: false,
++      missed: new Set()
++    }
++    histories.set(key, history)
++  }
++  return history
++}
++
++/** The question an agent shows as `shown`: the same text, one cut with an ellipsis, or a first line. */
++function findShown(texts: string[], shown: string): string | undefined {
++  const start = letters(shown)
++  const same = texts.findLast((text) => letters(text) === start)
++  return (
++    same ??
++    texts.findLast((text) =>
++      shown.trimEnd().endsWith('…')
++        ? letters(text).startsWith(start)
++        : letters(text.split('\n', 1)[0]) === start
++    )
++  )
++}
++
++/** The whole question shown as `shown`, or null while it is unknown; older rows are fetched once for it. */
++export function wholeQuestion(row: AgentStatusEntry, shown: string): string | null {
++  const history = historyOf(row)
++  if (!history || !shown.trim()) {
++    return null
++  }
++  const found = findShown(history.texts, shown)
++  if (
++    found === undefined &&
++    !history.reading &&
++    history.before !== undefined &&
++    !history.missed.has(shown)
++  ) {
++    history.missed.add(shown)
++    const enough = (): boolean => findShown(history.texts, shown) !== undefined
++    start(history, read(history, row, history.before, enough))
++  }
++  return found ?? null
++}
++
++function isSameQuestion(text: string, prompt: string): boolean {
++  return prompt.length < STATUS_LIMIT - 1
++    ? letters(text) === letters(prompt)
++    : letters(text).startsWith(letters(prompt))
++}
++
++/** The last question asked in the pane, whole; the status row's short copy fills in until it is read. */
++export function lastQuestion(row: AgentStatusEntry): string {
++  const history = historyOf(row)
++  if (!history) {
++    return row.prompt
++  }
++  const last = history.texts.at(-1)
++  // An empty prompt means the host forgot it, not that nothing was asked.
++  const behind = last === undefined || (row.prompt !== '' && !isSameQuestion(last, row.prompt))
++  const stamp = [row.prompt, row.state, row.stateStartedAt, row.turnStartedAt].join('|')
++  if (!history.reading) {
++    const isNew = stamp !== history.stamp
++    const retry = behind && history.retries < MAX_RETRIES && Date.now() - history.readAt > RETRY_MS
++    if (isNew || retry) {
++      history.stamp = stamp
++      history.retries = isNew ? 0 : history.retries + 1
++      start(
++        history,
++        read(history, row, undefined, () => history.asked.size > 0)
++      )
++    }
++  }
++  return behind ? row.prompt || (last ?? '') : last
++}
+diff --git a/src/renderer/src/attention/pane-question-screen.ts b/src/renderer/src/attention/pane-question-screen.ts
+new file mode 100644
+index 00000000..ee018e66
+--- /dev/null
++++ b/src/renderer/src/attention/pane-question-screen.ts
+@@ -0,0 +1,96 @@
++/** Orca+: finds the user's own questions on a Claude Code or Codex screen. */
 +import type { IBufferCell, Terminal } from '@xterm/xterm'
-+import { useAppStore } from '@/store/index'
-+import { forEachVisibleInternalPane } from '@/lib/pane-manager/pane-manager-registry'
 +
-+const LARGER_BY = 3
-+const LAYER_CLASS = 'orca-plus-question-layer'
-+const SCAN_MS = 250
-+/** Below this the font would no longer read as larger, so the row is cut with an ellipsis instead. */
-+const MIN_SQUEEZE = 0.75
-+const AGENTS = new Set(['claude', 'codex'])
-+
-+type Colors = { background: string; color: string }
-+type Row = { y: number; mark: string; text: string; colors: Colors }
-+type Screen = { rows: Row[]; asked: boolean; composer: boolean }
-+type Watched = { layer: HTMLElement; drawn: string; colors?: Colors }
-+
-+const watched = new WeakMap<Terminal, Watched>()
-+let ruler: CanvasRenderingContext2D | null = null
-+
++export type Colors = { background: string; color: string }
++/** Rows `top` to `end` share the question's band; `texts` are its lines without the empty band rows around them. */
++export type Block = {
++  top: number
++  end: number
++  mark: string
++  texts: string[]
++  colors: Colors
++  /** False while a selection or hover recolours part of it: that block is left to the terminal. */
++  plain: boolean
++  roomAbove: boolean
++  roomBelow: boolean
++}
++export type Screen = { blocks: Block[]; composer: boolean }
 +const rgb = (value: number): string =>
 +  `rgb(${(value >> 16) & 255} ${(value >> 8) & 255} ${value & 255})`
 +
-+/** Columns from the left edge that share the first cell's background; 0 when the row is not one plain band. */
-+function bandWidth(cells: (x: number) => IBufferCell | undefined, cols: number): number {
++/** Whether one background runs from the left edge to the right one; agents may leave the last cells out. */
++function isPlainBand(cells: (x: number) => IBufferCell | undefined, cols: number): boolean {
 +  const first = cells(0)
 +  if (!first?.isBgRGB()) {
-+    return 0
++    return false
 +  }
 +  const background = first.getBgColor()
 +  let width = 0
@@ -45,60 +232,113 @@ index 00000000..70214d60
 +    }
 +    width += 1
 +  }
-+  // A selection or a hover chip recolours part of the row; leave that row to the terminal.
-+  return width >= cols - 2 ? width : 0
++  return width >= cols - 2
 +}
 +
 +/** Claude marks a question with ❯ on a band, Codex with a dim › on a band. Their input boxes have
 + *  no band and no dim mark respectively, so neither is mistaken for a question. */
-+function readScreen(terminal: Terminal): Screen {
-+  const { buffer, cols, rows } = terminal
-+  const active = buffer.active
-+  const out: Screen = { rows: [], asked: false, composer: false }
-+  const foreground = terminal.options.theme?.foreground ?? '#fff'
-+  let block: { background: number; colors: Colors } | null = null
-+  for (let y = 0; y < rows; y += 1) {
++export function readScreen(terminal: Terminal): Screen {
++  const { cols, rows } = terminal
++  const active = terminal.buffer.active
++  const lines = Array.from({ length: rows }, (_, y) => {
 +    const line = active.getLine(active.viewportY + y)
 +    const first = line?.getCell(0)
-+    if (!line || !first) {
-+      block = null
++    return {
++      cells: (x: number) => line?.getCell(x),
++      mark: first?.getChars() ?? '',
++      dim: Boolean(first?.isDim()),
++      band: first?.isBgRGB() ? first.getBgColor() : null,
++      text: line?.translateToString(true) ?? ''
++    }
++  })
++  const foreground = terminal.options.theme?.foreground ?? '#fff'
++  const isMark = (y: number): boolean => lines[y].mark === '❯' || lines[y].mark === '›'
++  const isEmpty = (y: number): boolean => lines[y]?.band === null && !lines[y].text.trim()
++  const blocks: Block[] = []
++  for (let y = 0; y < rows; y += 1) {
++    const { mark, dim, band, cells } = lines[y]
++    if (!isMark(y) || band === null || (mark === '›' && !dim)) {
 +      continue
 +    }
-+    const mark = first.getChars()
-+    const isMark = mark === '❯' || mark === '›'
-+    out.composer ||= isMark || /^\s{0,4}[❯›]/.test(line.translateToString(true, 0, 8))
-+    const banded = first.isBgRGB()
-+    if (isMark && banded && (mark === '❯' || first.isDim() !== 0)) {
-+      out.asked = true
-+      const letter = line.getCell(2)
-+      block = {
-+        background: first.getBgColor(),
-+        colors: {
-+          background: rgb(first.getBgColor()),
-+          color: letter?.isFgRGB() ? rgb(letter.getFgColor()) : foreground
-+        }
-+      }
-+    } else if (isMark || !block || !banded || first.getBgColor() !== block.background) {
-+      block = null
++    let top = y
++    while (top > 0 && lines[top - 1].band === band && !lines[top - 1].text.trim()) {
++      top -= 1
 +    }
-+    if (block && bandWidth((x) => line.getCell(x), cols) > 0) {
-+      const text = line.translateToString(true, 2).trimEnd()
-+      if (text) {
-+        out.rows.push({ y, mark: isMark ? mark : '', text, colors: block.colors })
-+      }
++    let end = y + 1
++    while (end < rows && lines[end].band === band && !isMark(end)) {
++      end += 1
 +    }
++    const texts = lines.slice(y, end).map(({ text }) => text.slice(2).trimEnd())
++    while (texts.length > 1 && !texts.at(-1)) {
++      texts.pop()
++    }
++    const letter = cells(2)
++    blocks.push({
++      top,
++      end,
++      mark,
++      texts,
++      colors: {
++        background: rgb(band),
++        color: letter?.isFgRGB() ? rgb(letter.getFgColor()) : foreground
++      },
++      plain: lines.slice(top, end).every((line) => isPlainBand(line.cells, cols)),
++      roomAbove: isEmpty(top - 1),
++      roomBelow: isEmpty(end)
++    })
++    y = end - 1
 +  }
-+  return out
++  return {
++    blocks,
++    composer: lines.some(({ text }) => /^\s{0,4}[❯›]/.test(text))
++  }
++}
+diff --git a/src/renderer/src/attention/pane-question-text.ts b/src/renderer/src/attention/pane-question-text.ts
+new file mode 100644
+index 00000000..ae9c354e
+--- /dev/null
++++ b/src/renderer/src/attention/pane-question-text.ts
+@@ -0,0 +1,249 @@
++/** Orca+: the user's own questions stand out in a Claude Code or Codex terminal.
++ *  Both agents pin the question of the part being read, but cut it to one row, and drop it at the bottom, where
++ *  the user spends most of the time. Here the whole question is drawn over the top rows in both cases.
++ *  Every question on screen is redrawn over its own cells, bold and larger: a terminal grid has one font size. */
++import type { Terminal } from '@xterm/xterm'
++import { useAppStore } from '@/store/index'
++import { forEachVisibleInternalPane } from '@/lib/pane-manager/pane-manager-registry'
++import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
++import { lastQuestion, wholeQuestion } from './pane-question-history'
++import { readScreen, type Block, type Colors, type Screen } from './pane-question-screen'
++
++const LARGER_BY = 6
++const LINE = 1.25
++/** Padding above and below the pinned question. */
++const PAD = 12
++/** A question's band grows over the empty rows around it, short of the text beyond by this much. */
++const GAP = 3
++const LAYER_CLASS = 'orca-plus-question-layer'
++const SCAN_MS = 250
++const AGENTS = new Set(['claude', 'codex'])
++
++type Pinned = { text: string; mark: string; colors: Colors }
++type Watched = { layer: HTMLElement; drawn: string; colors?: Colors }
++
++const watched = new WeakMap<Terminal, Watched>()
++let ruler: CanvasRenderingContext2D | null = null
++
++/** Selected rows keep the terminal's own highlight; the rest stays drawn. */
++function isSelected(terminal: Terminal, { top, end }: Block): boolean {
++  const selected = terminal.getSelectionPosition()
++  const first = terminal.buffer.active.viewportY
++  return Boolean(selected && selected.start.y < first + end && selected.end.y >= first + top)
 +}
 +
-+function paneQuestion(container: HTMLElement): { agent: string; prompt: string } | null {
++function paneAgent(container: HTMLElement): AgentStatusEntry | null {
 +  const tab = container.closest<HTMLElement>('[data-terminal-tab-id]')?.dataset.terminalTabId
 +  const row = useAppStore
 +    .getState()
 +    .agentStatusByPaneKey.get(`${tab}:${container.dataset.leafId ?? ''}`)
-+  return row?.prompt && row.agentType && AGENTS.has(row.agentType)
-+    ? { agent: row.agentType, prompt: row.prompt }
-+    : null
++  return row?.agentType && AGENTS.has(row.agentType) ? row : null
 +}
 +
 +function textWidth(text: string, font: string): number {
@@ -110,12 +350,116 @@ index 00000000..70214d60
 +  return ruler.measureText(text).width
 +}
 +
-+function element(className: string, text: string, style: Partial<CSSStyleDeclaration>): HTMLElement {
++function element(
++  className: string,
++  text: string,
++  style: Partial<CSSStyleDeclaration>
++): HTMLElement {
 +  const node = document.createElement('div')
 +  node.className = className
 +  node.textContent = text
 +  Object.assign(node.style, style)
 +  return node
++}
++
++/** What to show over the top rows: the agent's own one-row pin made whole, or the last question at the bottom. */
++function readPinned(row: AgentStatusEntry, screen: Screen, known: Colors): Pinned | null {
++  // Asked on every pass, so a finished read or a new turn is noticed while the bar is not needed yet.
++  const last = lastQuestion(row)
++  const [first] = screen.blocks
++  if (first?.top === 0 && first.end === 1) {
++    const text = wholeQuestion(row, first.texts[0]) ?? first.texts[0]
++    // Claude greys its own pin; the whole question reads in the terminal's text colour.
++    return { text, mark: first.mark, colors: { ...first.colors, color: known.color } }
++  }
++  return !first && screen.composer && last
++    ? { text: last, mark: row.agentType === 'codex' ? '›' : '❯', colors: known }
++    : null
++}
++
++function drawBlock(block: Block, cell: Cell, base: number, family: string): HTMLElement {
++  const { texts, mark, colors } = block
++  const top = block.top * cell.height - (block.roomAbove ? cell.height - GAP : 0)
++  const end = block.end * cell.height + (block.roomBelow ? cell.height - GAP : 0)
++  const room = cell.room
++  const widest = Math.max(...texts.map((text) => textWidth(text, `700 100px ${family}`))) / 100
++  // As large as the rows and the longest line allow; never smaller than the terminal's own text.
++  const size = Math.max(
++    base,
++    Math.min(base + LARGER_BY, (end - top) / texts.length, widest > 0 ? room / widest : base)
++  )
++  const line = Math.min(size * LINE, (end - top) / texts.length)
++  const squeeze = Math.min(1, room / (widest * size || 1))
++  const node = element('orca-plus-question', '', {
++    ...colors,
++    position: 'absolute',
++    left: '0',
++    right: '0',
++    top: `${top}px`,
++    height: `${end - top}px`,
++    fontSize: `${size}px`,
++    lineHeight: `${line}px`,
++    whiteSpace: 'pre'
++  })
++  const start = `${(end - top - line * texts.length) / 2}px`
++  node.append(
++    element('', mark, { position: 'absolute', left: '0', top: start, opacity: '.6' }),
++    element('', texts.join('\n'), {
++      position: 'absolute',
++      left: `${cell.indent}px`,
++      top: start,
++      transform: `scaleX(${squeeze})`,
++      transformOrigin: 'left'
++    })
++  )
++  return node
++}
++
++type Cell = { height: number; indent: number; room: number }
++
++/** The whole question, however long; past half the pane it scrolls inside its own band. */
++function addPinned(
++  layer: HTMLElement,
++  pinned: Pinned,
++  cell: Cell,
++  base: number,
++  rows: number
++): HTMLElement {
++  const size = base + LARGER_BY
++  const bar = element('orca-plus-question-pinned', '', {
++    ...pinned.colors,
++    position: 'absolute',
++    left: '0',
++    right: '0',
++    top: '0',
++    boxSizing: 'border-box',
++    padding: `${PAD}px 0`,
++    fontSize: `${size}px`,
++    lineHeight: `${size * LINE}px`,
++    scrollbarWidth: 'thin'
++  })
++  bar.append(
++    element('', pinned.mark, { position: 'absolute', left: '0', opacity: '.6' }),
++    element('', pinned.text, {
++      margin: `0 ${cell.indent / 2}px 0 ${cell.indent}px`,
++      whiteSpace: 'pre-wrap',
++      overflowWrap: 'anywhere'
++    })
++  )
++  layer.append(bar)
++  // Whole rows only, so no line of the answer is cut in half under the edge.
++  const needed = Math.ceil(bar.offsetHeight / cell.height)
++  const shown = Math.min(needed, Math.max(3, Math.floor(rows / 2)))
++  const spare = shown * cell.height - bar.offsetHeight
++  bar.style.height = `${shown * cell.height}px`
++  if (needed > shown) {
++    bar.style.overflowY = 'auto'
++    bar.style.pointerEvents = 'auto'
++    bar.addEventListener('wheel', (event) => event.stopPropagation(), { passive: true })
++  } else {
++    bar.style.paddingTop = `${PAD + spare / 2}px`
++  }
++  return bar
 +}
 +
 +function draw(terminal: Terminal, container: HTMLElement, entry: Watched): void {
@@ -124,18 +468,27 @@ index 00000000..70214d60
 +    return
 +  }
 +  // Both agents draw full screen; a shell, vim or an ended agent in the same pane is left alone.
-+  const question =
-+    terminal.buffer.active.type === 'alternate' ? paneQuestion(container) : null
-+  const seen = question ? readScreen(terminal) : { rows: [], asked: false, composer: false }
-+  const pinned = question && seen.composer && !seen.asked ? question : null
-+  const rows = terminal.hasSelection() ? [] : seen.rows
-+  entry.colors = seen.rows[0]?.colors ?? entry.colors
-+  const { fontFamily = 'monospace', fontSize = 14 } = terminal.options
++  const row = terminal.buffer.active.type === 'alternate' ? paneAgent(container) : null
++  const { blocks, composer } = row ? readScreen(terminal) : { blocks: [], composer: false }
++  const { theme, fontFamily = 'monospace', fontSize = 14 } = terminal.options
++  const foreground = theme?.foreground ?? '#fff'
++  if (blocks.length > 0) {
++    // An agent may dim its own pin at the top, so only a question in the text sets the letter colour.
++    const color = blocks.find(({ top }) => top > 0)?.colors.color ?? entry.colors?.color
++    entry.colors = { background: blocks[0].colors.background, color: color ?? foreground }
++  }
++  const known = entry.colors ?? {
++    background: `color-mix(in srgb, ${foreground} 16%, ${theme?.background ?? '#000'})`,
++    color: foreground
++  }
++  const pinned = row && readPinned(row, { blocks, composer }, known)
++  const shown = blocks.filter(
++    (block) => block.plain && !(pinned && block.top === 0) && !isSelected(terminal, block)
++  )
 +  // Cell size comes from the renderer's inline size, so an unchanged screen costs no layout.
 +  const drawn = JSON.stringify([
-+    rows,
++    shown,
 +    pinned,
-+    entry.colors,
 +    fontFamily,
 +    fontSize,
 +    terminal.cols,
@@ -149,88 +502,27 @@ index 00000000..70214d60
 +    return
 +  }
 +  entry.drawn = drawn
-+  const cellWidth = screen.clientWidth / terminal.cols
-+  const cellHeight = screen.clientHeight / terminal.rows
-+  const size = fontSize + LARGER_BY
-+  const font = `700 ${size}px ${fontFamily}`
++  const width = screen.clientWidth / terminal.cols
++  const cell = {
++    height: screen.clientHeight / terminal.rows,
++    indent: 2 * width,
++    room: (terminal.cols - 3) * width
++  }
 +  Object.assign(entry.layer.style, {
 +    position: 'absolute',
 +    inset: '0',
 +    zIndex: '5',
 +    overflow: 'hidden',
 +    pointerEvents: 'none',
-+    font,
-+    whiteSpace: 'pre'
++    fontFamily,
++    fontWeight: '700'
 +  })
-+  const nodes = rows.map(({ y, mark, text, colors }) => {
-+    const room = (terminal.cols - 2) * cellWidth
-+    const squeeze = Math.max(MIN_SQUEEZE, Math.min(1, room / textWidth(text, font)))
-+    const row = element('orca-plus-question', '', {
-+      ...colors,
-+      position: 'absolute',
-+      left: '0',
-+      right: '0',
-+      top: `${y * cellHeight}px`,
-+      height: `${cellHeight}px`,
-+      lineHeight: `${cellHeight}px`
-+    })
-+    row.append(
-+      element('', mark, { position: 'absolute', left: '0', opacity: '.6' }),
-+      element('', text, {
-+        position: 'absolute',
-+        left: `${2 * cellWidth}px`,
-+        width: `${room / squeeze}px`,
-+        overflow: 'hidden',
-+        textOverflow: 'ellipsis',
-+        transform: `scaleX(${squeeze})`,
-+        transformOrigin: 'left'
-+      })
-+    )
-+    return row
-+  })
++  const old = entry.layer.querySelector<HTMLElement>('.orca-plus-question-pinned')
++  const place = old?.lastElementChild?.textContent === pinned?.text ? (old?.scrollTop ?? 0) : 0
++  entry.layer.replaceChildren(...shown.map((block) => drawBlock(block, cell, fontSize, fontFamily)))
 +  if (pinned) {
-+    const lineHeight = Math.max(cellHeight, Math.ceil(size * 1.2))
-+    const room = (terminal.cols - 3) * cellWidth
-+    const lines = textWidth(pinned.prompt, font) > room ? 2 : 1
-+    // Whole rows only, so no line of the answer is cut in half under the edge.
-+    const height = Math.ceil((lines * lineHeight + 6) / cellHeight) * cellHeight
-+    const bar = element('orca-plus-question-pinned', '', {
-+      ...(entry.colors ?? {
-+        background: `color-mix(in srgb, ${terminal.options.theme?.foreground ?? '#fff'} 16%, ${terminal.options.theme?.background ?? '#000'})`,
-+        color: terminal.options.theme?.foreground ?? '#fff'
-+      }),
-+      position: 'absolute',
-+      left: '0',
-+      right: '0',
-+      top: '0',
-+      height: `${height}px`,
-+      display: 'flex',
-+      alignItems: 'center'
-+    })
-+    const text = element('', pinned.prompt, {
-+      flex: '1',
-+      marginRight: `${cellWidth}px`,
-+      lineHeight: `${lineHeight}px`,
-+      whiteSpace: 'normal',
-+      overflowWrap: 'anywhere',
-+      overflow: 'hidden',
-+      display: '-webkit-box'
-+    })
-+    text.style.setProperty('-webkit-box-orient', 'vertical')
-+    text.style.setProperty('-webkit-line-clamp', String(lines))
-+    bar.append(
-+      element('', pinned.agent === 'codex' ? '›' : '❯', {
-+        flex: `0 0 ${2 * cellWidth}px`,
-+        alignSelf: 'flex-start',
-+        lineHeight: `${lineHeight}px`,
-+        marginTop: `${(height - lines * lineHeight) / 2}px`,
-+        opacity: '.6'
-+      }),
-+      text
-+    )
-+    nodes.push(bar)
++    addPinned(entry.layer, pinned, cell, fontSize, terminal.rows).scrollTop = place
 +  }
-+  entry.layer.replaceChildren(...nodes)
 +}
 +
 +function watch(terminal: Terminal, container: HTMLElement): Watched {
