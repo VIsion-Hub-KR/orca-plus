@@ -26,13 +26,13 @@ index 0000000000000000000000000000000000000000..0f3db1a80c1dfe5ff93c3e632616b021
 --- /dev/null
 +++ b/src/renderer/src/attention/finished-pane-glow.ts
 @@ -0,0 +1,428 @@
-+/** Orca+: a pane whose agent finished (or asks for input) glows gold until the user goes to that pane.
++/** Orca+: a pane whose agent finished (or asks for input) glows blue until the user goes to that pane.
 + *  Unread markers cannot do this: they clear for every pane on screen, so a split never shows which one rang.
 + *  The look follows the ELDO window glow (eldo-custom/mods/glow/eldo-glow.swift).
-+ *  A pane whose agent is running, itself or through its background work, wears the same look in blue.
++ *  A pane whose agent is running, itself or through its background work, wears the same look in gold.
 + *  So does one that answered while the workers it sent to other panes are still busy.
-+ *  Blue is a state, not an alert: going to the pane leaves it on until the work ends or Escape stops it.
-+ *  When the work finishes, gold rises from the bottom while the blue leaves through the top. */
++ *  Gold is a state, not an alert: going to the pane leaves it on until the work ends or Escape stops it.
++ *  When the work finishes, blue rises from the bottom while the gold leaves through the top. */
 +import { useAppStore } from '@/store/index'
 +import { addAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 +import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
@@ -48,11 +48,11 @@ index 0000000000000000000000000000000000000000..0f3db1a80c1dfe5ff93c3e632616b021
 +const DWELL_MS = 1_500
 +/** Coming back to the window refocuses its last pane; that is not a visit to it. */
 +const WINDOW_FOCUS_GRACE_MS = 300
-+const GOLD = '222 173 77'
 +const BLUE = '124 180 240'
++const GOLD = '222 173 77'
 +const RUNNING_SCAN_MS = 250
-+/** Gold follows the finish sound, which waits about 1.75s; the blue stays for it so the two can cross. */
-+const GOLD_WAIT_MS = 3_000
++/** Blue follows the finish sound, which waits about 1.75s; the gold stays for it so the two can cross. */
++const BLUE_WAIT_MS = 3_000
 +const RISE_MS = 1_000
 +const RISE = `${RISE_MS}ms cubic-bezier(.22, .8, .24, 1)`
 +const RESTORED_PROBE_MS = 2_500
@@ -64,16 +64,16 @@ index 0000000000000000000000000000000000000000..0f3db1a80c1dfe5ff93c3e632616b021
 +type Glow = Selectors & {
 +  turn: string | undefined
 +  stop: () => void
-+  /** This gold took over from blue. Kept for its whole life: renaming its animation would replay the rise. */
++  /** This blue took over from gold. Kept for its whole life: renaming its animation would replay the rise. */
 +  crossed?: boolean
-+  /** Opacity the blue had reached in its breathing when it started to leave; unset once it is gone. */
++  /** Opacity the gold had reached in its breathing when it started to leave; unset once it is gone. */
 +  leaving?: string
 +}
 +
 +const glows = new Map<string, Glow>()
-+/** Panes painted blue; one that also has a glow shows gold once its work ends. */
++/** Panes painted gold; one that also has a glow shows blue once its work ends. */
 +let running = new Map<string, Selectors>()
-+/** When a blue pane's work stopped, while it waits for its gold. */
++/** When a gold pane's work stopped, while it waits for its blue. */
 +const stoppedAt = new Map<string, number>()
 +/** Rows Orca restored at launch: whether their agent still runs in the pane, and how long its screen has stood still. */
 +type RestoredLook = { at: number; alive: boolean; screen?: string; still: number; ended?: boolean }
@@ -161,7 +161,7 @@ index 0000000000000000000000000000000000000000..0f3db1a80c1dfe5ff93c3e632616b021
 +}`
 +}
 +
-+/** Gold and blue share one soft edge, so each point of the pane fades from one into the other. */
++/** Blue and gold share one soft edge, so each point of the pane fades from one into the other. */
 +function crossCss(rows: Glow[]): string {
 +  if (rows.length === 0) {
 +    return ''
@@ -170,10 +170,10 @@ index 0000000000000000000000000000000000000000..0f3db1a80c1dfe5ff93c3e632616b021
 +  const leaving = rows.filter((row) => row.leaving !== undefined)
 +  return `
 +@property --orca-plus-edge { syntax: '<percentage>'; inherits: false; initial-value: 145% }
-+@property --orca-plus-tab { syntax: '<color>'; inherits: false; initial-value: rgb(${GOLD}) }
++@property --orca-plus-tab { syntax: '<color>'; inherits: false; initial-value: rgb(${BLUE}) }
 +@keyframes orca-plus-glow-cross { from { --orca-plus-edge: 0% } }
 +@keyframes orca-plus-glow-leave { from { transform: none; clip-path: inset(0) } }
-+@keyframes orca-plus-tab-cross { from { --orca-plus-tab: rgb(${BLUE}) } }
++@keyframes orca-plus-tab-cross { from { --orca-plus-tab: rgb(${GOLD}) } }
 +@media (prefers-reduced-motion: no-preference) {
 +${list(rows, ({ pane }) => `${pane}::after`)} {
 +  mask: linear-gradient(to top, #000 calc(${edge} - 45%), transparent ${edge});
@@ -188,7 +188,7 @@ index 0000000000000000000000000000000000000000..0f3db1a80c1dfe5ff93c3e632616b021
 +}
 +${leaving
 +  .map(
-+    ({ pane, leaving: opacity }) => `${pane}::before {${lightCss(BLUE)}
++    ({ pane, leaving: opacity }) => `${pane}::before {${lightCss(GOLD)}
 +  opacity: ${opacity};
 +  mask: linear-gradient(to top, transparent calc(${edge} - 45%), #000 ${edge});
 +  transform: translateY(-110px);
@@ -200,7 +200,7 @@ index 0000000000000000000000000000000000000000..0f3db1a80c1dfe5ff93c3e632616b021
 +}`
 +}
 +
-+/** Blue gives way to a gold that was waiting for it. */
++/** Gold gives way to a blue that was waiting for it. */
 +function cross(glow: Glow): void {
 +  const pane = document.querySelector(glow.pane)
 +  glow.crossed = true
@@ -222,12 +222,12 @@ index 0000000000000000000000000000000000000000..0f3db1a80c1dfe5ff93c3e632616b021
 +    style.id = STYLE_ID
 +    document.head.append(style)
 +  }
-+  // Tabs hold several panes: gold comes last, so a tab with any finished pane reads finished.
-+  const gold = [...glows].filter(([paneKey]) => !running.has(paneKey)).map(([, glow]) => glow)
++  // Tabs hold several panes: blue comes last, so a tab with any finished pane reads finished.
++  const blue = [...glows].filter(([paneKey]) => !running.has(paneKey)).map(([, glow]) => glow)
 +  style.textContent =
-+    glowCss(BLUE, [...running.values()]) +
-+    glowCss(GOLD, gold) +
-+    crossCss(gold.filter((glow) => glow.crossed))
++    glowCss(GOLD, [...running.values()]) +
++    glowCss(BLUE, blue) +
++    crossCss(blue.filter((glow) => glow.crossed))
 +}
 +
 +/** The agent works, or it answered and its shells or subagents still run. */
@@ -242,8 +242,8 @@ index 0000000000000000000000000000000000000000..0f3db1a80c1dfe5ff93c3e632616b021
 +  )
 +}
 +
-+/** The work just stopped and its gold is on the way; an interrupted turn gets none. */
-+function waitsForGold(paneKey: string, row: AgentStatusEntry, now: number): boolean {
++/** The work just stopped and its blue is on the way; an interrupted turn gets none. */
++function waitsForBlue(paneKey: string, row: AgentStatusEntry, now: number): boolean {
 +  if (
 +    row.state === 'working' ||
 +    row.interrupted === true ||
@@ -254,7 +254,7 @@ index 0000000000000000000000000000000000000000..0f3db1a80c1dfe5ff93c3e632616b021
 +  }
 +  const since = stoppedAt.get(paneKey) ?? now
 +  stoppedAt.set(paneKey, since)
-+  return now - since < GOLD_WAIT_MS
++  return now - since < BLUE_WAIT_MS
 +}
 +
 +async function lookAtRestored(
@@ -321,8 +321,8 @@ index 0000000000000000000000000000000000000000..0f3db1a80c1dfe5ff93c3e632616b021
 +      stopped.add(paneKey)
 +      continue
 +    }
-+    const blue = isRunning(row) ? isLive(paneKey, row, now) : waitsForGold(paneKey, row, now)
-+    const selectors = blue ? (running.get(paneKey) ?? selectorsFor(paneKey)) : null
++    const gold = isRunning(row) ? isLive(paneKey, row, now) : waitsForBlue(paneKey, row, now)
++    const selectors = gold ? (running.get(paneKey) ?? selectorsFor(paneKey)) : null
 +    if (selectors) {
 +      next.set(paneKey, selectors)
 +    }
@@ -450,7 +450,7 @@ index 0000000000000000000000000000000000000000..0f3db1a80c1dfe5ff93c3e632616b021
 +  })
 +  glows.set(paneKey, { ...selectors, turn, stop })
 +  listen()
-+  // Work left behind the answer keeps the pane blue; settle that first so gold does not flash.
++  // Work left behind the answer keeps the pane gold; settle that first so blue does not flash.
 +  scanRunning()
 +  paint()
 +}
@@ -460,7 +460,7 @@ index 0000000000000000000000000000000000000000..80fc52583ec6a2c1b468cb178cad83c8
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-escape-stop.ts
 @@ -0,0 +1,29 @@
-+/** Orca+: Escape ends an agent's turn but not the shells and workers it left behind, which would keep its pane blue.
++/** Orca+: Escape ends an agent's turn but not the shells and workers it left behind, which would keep its pane gold.
 + *  The user has stopped looking at that work, so the pane goes dark until the agent itself works again. */
 +import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
 +
@@ -509,7 +509,7 @@ index 0000000000000000000000000000000000000000..d5622e6dc6573ed771f26dd06620c686
 +export function findWaitingSenders(rows: Rows, running: Iterable<string>): string[] {
 +  const busy = new Set(running)
 +  for (const [paneKey, row] of rows) {
-+    // A worker that asks for input has its own gold; its sender is still waiting for it.
++    // A worker that asks for input has its own blue; its sender is still waiting for it.
 +    if (row.state !== 'working' && row.state !== 'done' && row.restoredUnconfirmed !== true) {
 +      busy.add(paneKey)
 +    }
