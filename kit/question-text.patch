@@ -322,30 +322,41 @@ index 00000000..2ab3d2e8
 +}
 diff --git a/src/renderer/src/attention/pane-question-draw.ts b/src/renderer/src/attention/pane-question-draw.ts
 new file mode 100644
-index 00000000..ce1da43f
+index 00000000..9a8a07e0
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-draw.ts
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,193 @@
 +/** Orca+: draws the user's questions over a terminal's rows. */
 +import type { Block } from './pane-question-screen'
 +
-+/** The size of a question, kept a little above the terminal's own when that is zoomed past it. */
-+const questionSize = (base: number): number => Math.max(21, base + 3)
++const SIZE = 21
++/** The size of a question: it follows a zoomed pane, and stays above the terminal's own text. `standard` is the size
++ *  set for terminals, which is what 100% means. */
++export const questionSize = (base: number, standard: number): number =>
++  Math.max((SIZE * base) / standard, base * 1.15)
 +/** A coding font leaves wide gaps between Korean words; the terminal's own font fills in where this one is missing. */
 +export const FONT = `Pretendard, 'Pretendard Variable', 'Apple SD Gothic Neo'`
 +export const SPACING = -0.03
 +const LINE = 1.25
 +/** The least a band keeps above and below its text, where the empty rows around it allow. */
 +const PAD_MIN = 6
-+/** Padding above and below the pinned question. */
++/** Padding above and below the pinned question, at the size of 21. */
 +const PAD = 12
++const padding = ({ question }: Cell): number => (PAD * question) / SIZE
 +/** A question's band grows over the empty rows around it, short of the text beyond by this much. */
 +const GAP = 3
 +/** One band for every agent. */
 +const COLORS = { background: '#123a63', color: '#fff' }
 +
 +export type Pinned = { text: string; mark: string }
-+export type Cell = { height: number; indent: number; room: number }
++/** `base` is the size of the terminal's own text, `question` that of a question. */
++export type Cell = {
++  height: number
++  indent: number
++  room: number
++  base: number
++  question: number
++}
 +
 +let ruler: CanvasRenderingContext2D | null = null
 +
@@ -393,15 +404,15 @@ index 00000000..ce1da43f
 +  return lines
 +}
 +
-+export function drawBlock(block: Block, cell: Cell, base: number, family: string): HTMLElement {
++export function drawBlock(block: Block, cell: Cell, family: string): HTMLElement {
 +  const { mark } = block
++  const { base, question: full } = cell
 +  const top = block.top * cell.height - (block.roomAbove ? cell.height - GAP : 0)
 +  const own = block.end * cell.height
 +  // The empty row before the answer stays empty as far as the text leaves it.
 +  const spare = block.roomBelow ? cell.height - GAP : 0
 +  const room = cell.room
 +  // The agent breaks lines inside words; broken between them the question must still fit at full size.
-+  const full = questionSize(base)
 +  const wrapped = block.whole ? wrap(block.whole, room / full, family) : null
 +  const texts = wrapped && wrapped.length * full * LINE <= own + spare - top ? wrapped : block.texts
 +  const needed = texts.length * full * LINE + 2 * PAD_MIN
@@ -439,8 +450,8 @@ index 00000000..ce1da43f
 +  return node
 +}
 +
-+function createBar(layer: HTMLElement, pinned: Pinned, cell: Cell, base: number): HTMLElement {
-+  const size = questionSize(base)
++function createBar(layer: HTMLElement, pinned: Pinned, cell: Cell): HTMLElement {
++  const size = cell.question
 +  const bar = element('orca-plus-question-pinned', '', {
 +    ...COLORS,
 +    position: 'absolute',
@@ -448,7 +459,7 @@ index 00000000..ce1da43f
 +    right: '0',
 +    top: '0',
 +    boxSizing: 'border-box',
-+    padding: `${PAD}px 0`,
++    padding: `${padding(cell)}px 0`,
 +    fontSize: `${size}px`,
 +    lineHeight: `${size * LINE}px`,
 +    scrollbarWidth: 'thin'
@@ -467,8 +478,8 @@ index 00000000..ce1da43f
 +}
 +
 +/** Rows the band of a whole question takes. */
-+export function measureRows(layer: HTMLElement, text: string, cell: Cell, base: number): number {
-+  const bar = createBar(layer, { text, mark: '' }, cell, base)
++export function measureRows(layer: HTMLElement, text: string, cell: Cell): number {
++  const bar = createBar(layer, { text, mark: '' }, cell)
 +  const rows = Math.ceil(bar.offsetHeight / cell.height)
 +  bar.remove()
 +  return rows
@@ -480,10 +491,9 @@ index 00000000..ce1da43f
 +  layer: HTMLElement,
 +  pinned: Pinned,
 +  cell: Cell,
-+  base: number,
 +  shown: number
 +): HTMLElement {
-+  const bar = createBar(layer, pinned, cell, base)
++  const bar = createBar(layer, pinned, cell)
 +  const spare = shown * cell.height - bar.offsetHeight
 +  bar.style.height = `${shown * cell.height}px`
 +  if (spare < 0) {
@@ -491,7 +501,7 @@ index 00000000..ce1da43f
 +    bar.style.pointerEvents = 'auto'
 +    bar.addEventListener('wheel', (event) => event.stopPropagation(), { passive: true })
 +  } else {
-+    bar.style.paddingTop = `${PAD + spare / 2}px`
++    bar.style.paddingTop = `${padding(cell) + spare / 2}px`
 +  }
 +  return bar
 +}
@@ -892,10 +902,10 @@ index 00000000..546c73be
 +}
 diff --git a/src/renderer/src/attention/pane-question-text.ts b/src/renderer/src/attention/pane-question-text.ts
 new file mode 100644
-index 00000000..81eb69e6
+index 00000000..a2924580
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-text.ts
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,180 @@
 +/** Orca+: the user's own questions stand out in a Claude Code, Codex or Antigravity terminal.
 + *  Claude Code and Codex pin the question of the part being read, but cut it to one row, and drop it at the bottom, where
 + *  the user spends most of the time. Here the whole question is drawn over the top rows in both cases.
@@ -913,6 +923,7 @@ index 00000000..81eb69e6
 +  drawBlock,
 +  FONT,
 +  measureRows,
++  questionSize,
 +  SPACING,
 +  type Pinned
 +} from './pane-question-draw'
@@ -981,9 +992,11 @@ index 00000000..81eb69e6
 +  const cell = {
 +    height: screen.clientHeight / terminal.rows,
 +    indent: (2 * screen.clientWidth) / terminal.cols,
-+    room: ((terminal.cols - 3) * screen.clientWidth) / terminal.cols
++    room: ((terminal.cols - 3) * screen.clientWidth) / terminal.cols,
++    base: fontSize,
++    question: questionSize(fontSize, useAppStore.getState().settings?.terminalFontSize ?? fontSize)
 +  }
-+  const rowsOf = (text: string): number => measureRows(entry.layer, text, cell, fontSize)
++  const rowsOf = (text: string): number => measureRows(entry.layer, text, cell)
 +  placeJumpButton(terminal, screen, row && seen, rowsOf)
 +  // Cell size comes from the renderer's inline size, so an unchanged screen costs no layout.
 +  const isJump = Boolean(row) && hasArrived(terminal)
@@ -993,6 +1006,7 @@ index 00000000..81eb69e6
 +    pinned,
 +    fontFamily,
 +    fontSize,
++    cell.question,
 +    terminal.cols,
 +    terminal.rows,
 +    screen.style.width,
@@ -1016,7 +1030,7 @@ index 00000000..81eb69e6
 +  })
 +  entry.layer.replaceChildren()
 +  const drawBlocks = (blocks: Block[]): void =>
-+    entry.layer.append(...blocks.map((block) => drawBlock(block, cell, fontSize, family)))
++    entry.layer.append(...blocks.map((block) => drawBlock(block, cell, family)))
 +  const cap = Math.max(3, Math.floor(terminal.rows / 2))
 +  const [next] = shown
 +  // Without a pin or a jump the rows above a question are an answer being read, and stay visible.
@@ -1028,7 +1042,7 @@ index 00000000..81eb69e6
 +    if (next.top <= reach) {
 +      const fits = needed <= next.end
 +      if (fits) {
-+        addPinned(entry.layer, { text, mark: next.mark }, cell, fontSize, next.end)
++        addPinned(entry.layer, { text, mark: next.mark }, cell, next.end)
 +      }
 +      drawBlocks(fits ? shown.slice(1) : shown)
 +      return
@@ -1040,7 +1054,7 @@ index 00000000..81eb69e6
 +  }
 +  const rows = Math.min(rowsOf(pinned.text), cap)
 +  drawBlocks(shown)
-+  const bar = addPinned(entry.layer, pinned, cell, fontSize, rows)
++  const bar = addPinned(entry.layer, pinned, cell, rows)
 +  const background = terminal.options.theme?.background
 +  addGap(entry.layer, rows, cell, background ?? getComputedStyle(screen).backgroundColor)
 +  bar.scrollTop = entry.read?.text === pinned.text ? entry.read.top : 0
