@@ -44,7 +44,7 @@ async function run(){
   codex:(role,text)=>fs.appendFileSync(paths.codex,JSON.stringify({timestamp:time(),ordinal:++row,type:'event_msg',payload:{type:'item_completed',item:{type:role==='user'?'UserMessage':'AgentMessage',id:`x-${row}`,content:[{type:'text',text}]}}})+'\n')}
  const turn=(agent,question,rows)=>{log[agent]('user',question);for(let i=0;i<rows;i++)log[agent]('assistant',`작업 ${row}`)}
  const status=(paneKey,agentType,prompt,known=true)=>{const at=Date.now();wc.send('agentStatus:set',{state:'working',prompt,...(known?{providerSession:{key:'session_id',id:ids[agentType],transcriptPath:paths[agentType]}}:{}),agentType,paneKey,tabId:paneKey.split(':')[0],worktreeId,connectionId:null,receivedAt:at,stateStartedAt:at})}
- const size=async key=>{const f=`${process.env.HOME}/size-${key.slice(-4)}`;await type(key,`stty size > ${f}\r`);return until(()=>fs.existsSync(f)&&/^\d+ \d+/.test(fs.readFileSync(f,'utf8'))&&fs.readFileSync(f,'utf8').trim().split(' ').map(Number),'size')}
+ const size=async key=>{const f=`${process.env.HOME}/size-${key.slice(-4)}`;let sent=0;return until(async()=>{if(Date.now()-sent>3000){sent=Date.now();await type(key,`stty size > ${f}\r`)}return fs.existsSync(f)&&/^\d+ \d+/.test(fs.readFileSync(f,'utf8'))&&fs.readFileSync(f,'utf8').trim().split(' ').map(Number)},'size')}
  const sizes={[claude]:await size(claude),[codex]:await size(codex)}
  // Each pane shows the frame file it is told to.
  for(const k of [claude,codex])await type(k,`stty -echo; while read f; do cat "$f"; done\r`)
@@ -137,18 +137,20 @@ async function run(){
  await scroll(8);await expect(claude,'Antigravity part being read',g=>g.bar[0]?.text==='첫 질문입니다\n\n둘째 문단입니다'&&!g.rows.length)
  await scroll(cr+8);{const g=await expect(claude,'Antigravity two rows',g=>g.rows[0]?.text.replace(/\n/g,' ')===whole2&&!g.bar.length);assert(g.rows[0].right<=1)}
  // The button above the input box brings up the question above, then the one before it, and goes when there is none.
- const button=key=>js(`const p=${leafOf(key)},b=p.querySelector('.orca-plus-question-jump');if(!b)return null;const s=p.querySelector('.xterm-screen').getBoundingClientRect(),r=b.getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),mid:(r.top+r.height/2-s.top)/s.height,right:s.right-r.right,below:s.bottom-r.bottom,hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===b}`)
- const press=async key=>{const b=await until(()=>button(key),'button');assert(b.hit,'button on top');for(const type of ['mousePressed','mouseReleased'])await wc.debugger.sendCommand('Input.dispatchMouseEvent',{type,x:b.x,y:b.y,button:'left',clickCount:1})}
+ const button=(key,name='up')=>js(`const p=${leafOf(key)},b=p.querySelector('.orca-plus-question-${name}');if(!b)return null;const s=p.querySelector('.xterm-screen').getBoundingClientRect(),r=b.getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),mid:(r.top+r.height/2-s.top)/s.height,right:s.right-r.right,below:s.bottom-r.bottom,hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===b}`)
+ const press=async (key,name)=>{const b=await until(()=>button(key,name),'button');assert(b.hit,'button on top');for(const type of ['mousePressed','mouseReleased'])await wc.debugger.sendCommand('Input.dispatchMouseEvent',{type,x:b.x,y:b.y,button:'left',clickCount:1})}
  await scroll(1e6);await expect(claude,'Antigravity back at the bottom',g=>g.bar[0]?.text===whole2)
- {const b=await until(()=>button(claude),'Antigravity button');assert(b.right>=0&&b.right<8&&b.mid*cr<cr-4&&b.mid*cr>cr-6.5,'right above the input '+JSON.stringify(b))}
+ {const b=await until(()=>button(claude),'Antigravity button');assert(b.right>=34&&b.right<40&&b.mid*cr<cr-4&&b.mid*cr>cr-6.5,'right above the input '+JSON.stringify(b))}
  await shot('question-button-agy')
  await press(claude);await expect(claude,'button shows the question',g=>isAt(g,whole2))
  await press(claude);await expect(claude,'button again shows the one before',g=>isAt(g,'첫 질문입니다\n\n둘째 문단입니다'))
  // The button stays where it was, so it can be pressed again without moving; another one leads back down.
  {const at=await button(claude);assert(at.mid*cr<cr-4&&at.mid*cr>cr-6.5,'button keeps its place '+JSON.stringify(at));await press(claude);await delay(300);{const g=await look(claude);assert(isAt(g,'첫 질문입니다\n\n둘째 문단입니다'),'stays at the first question '+JSON.stringify(g))}
-  const down=()=>js(`const r=${leafOf(claude)}.querySelector('.orca-plus-question-bottom')?.getBoundingClientRect();return r?{x:r.left+r.width/2,y:r.top+r.height/2,right:r.right}:null`),d=await down();assert(d&&d.right<at.x-10,'button back down')
-  for(const type of ['mousePressed','mouseReleased'])await wc.debugger.sendCommand('Input.dispatchMouseEvent',{type,x:d.x,y:d.y,button:'left',clickCount:1})
-  await expect(claude,'back at the bottom',g=>g.bar[0]?.text===whole2&&g.gaps===1);await until(async()=>!(await down()),'no way down at the bottom')}
+  // Down again: to the next question, then to the bottom.
+  const d=await button(claude,'down');assert(d.x-at.x===32&&d.y===at.y&&d.right>=0&&d.right<8,'two buttons side by side '+JSON.stringify([at,d]))
+  await press(claude,'down');await expect(claude,'down to the next question',g=>isAt(g,whole2))
+  await press(claude,'down');await expect(claude,'down to the bottom',g=>g.bar[0]?.text===whole2&&g.gaps===1)
+  assert(await js(`const b=window.__paneManagers.get('${claude.split(':')[0]}').getPanes().find(p=>p.leafId==='${claude.split(':')[1]}').terminal.buffer.active;return b.viewportY===b.baseY`),'at the very bottom')}
  await scroll(1e6);await show(claude,'\r\n$ ls\r\n'.repeat(cr));await expect(claude,'nothing in a shell',g=>!g.rows.length&&!g.bar.length)
  await left(claude);status(claude,'claude','')
 
@@ -181,10 +183,12 @@ log=open('${mouseLog}','w')
 while True:
     d=os.read(0,4096).decode('utf8','ignore')
     if '\\x03' in d: break
+    if '\\x1b[1;5F' in d: at=end; draw()
     for b,x,y,e in re.findall(r'\\x1b\\[<(\\d+);(\\d+);(\\d+)([Mm])',d):
         b,y=int(b),int(y)
         if b!=35: log.write('%d %d %s\\n'%(b,y,e)); log.flush()
         if b==64: at=max(0,at-3)
+        elif b==65: at=min(end,at+3)
         elif b==0 and e=='M' and y==1 and at<end and not isinstance(L[at],tuple):
             p=[i for i in range(at) if isinstance(L[i],tuple)]
             if p: at=p[-1]
@@ -194,14 +198,18 @@ termios.tcsetattr(0,termios.TCSADRAIN,old); os.write(1,b'\\x1b[?1003l\\x1b[?1006
 `)
  status(claude,'claude','질문 셋',false);await type(claude,'\x03');await delay(300);await type(claude,`python3 ${fake}\r`)
  await expect(claude,'fake agent at the bottom',g=>g.bar[0]?.text==='질문 셋'&&!g.rows.length)
- {const b=await until(()=>button(claude),'button of an agent');assert(b.right>=0&&b.right<8&&b.mid*cr<cr-3&&b.mid*cr>cr-5.5,'right above the input '+JSON.stringify(b))}
+ {const b=await until(()=>button(claude),'button of an agent');assert(b.right>=34&&b.right<40&&b.mid*cr<cr-3&&b.mid*cr>cr-5.5,'right above the input '+JSON.stringify(b))}
  await shot('question-button')
  const at=name=>js(`const p=${leafOf(claude)},t=window.__paneManagers.get('${claude.split(':')[0]}').getPanes().find(p=>p.leafId==='${claude.split(':')[1]}').terminal,b=t.buffer.active,r=p.querySelector('.xterm-screen').getBoundingClientRect(),n=p.querySelector('.orca-plus-question-pinned')??p.querySelector('.orca-plus-question'),k=n.getBoundingClientRect(),c=r.height/t.rows;const row=[...Array(t.rows).keys()].find(y=>b.getLine(b.viewportY+y).translateToString(true)==='답변 ${name} 0');return {text:n.lastElementChild.textContent,count:p.querySelectorAll('.orca-plus-question-pinned,.orca-plus-question').length,row,gap:row-(k.bottom-r.top)/c}`)
  for(const name of ['셋','둘','하나']){await press(claude);let g;try{await until(async()=>{g=await at(name);return g.text==='질문 '+name&&g.count===1&&g.row!==undefined},'jump')}catch{throw Error('jump to '+name+' '+JSON.stringify(g))}
   await delay(700);g=await at(name);assert(name==='하나'?g.gap>=-.02:Math.abs(g.gap-1)<.06,'one empty row before the answer '+name+JSON.stringify(g))}
  await shot('question-button-top')
  await press(claude);await delay(900);assert.equal((await at('하나')).text,'질문 하나','stays at the first question')
- {const l=fs.readFileSync(mouseLog,'utf8').trim().split('\n').filter(x=>!x.startsWith('64 '));assert.equal(l.length,6,'the agent gets only the clicks on its pin '+l);assert(l.every(x=>x.startsWith('0 1 ')))}
+ {const l=fs.readFileSync(mouseLog,'utf8').trim().split('\n').filter(x=>!/^6[45] /.test(x));assert.equal(l.length,6,'the agent gets only the clicks on its pin '+l);assert(l.every(x=>x.startsWith('0 1 ')))}
+ // Down through the same questions; below the last one it is the bottom, and there it stays.
+ for(const name of ['둘','셋']){await press(claude,'down');let g;try{await until(async()=>{g=await at(name);return g.text==='질문 '+name&&g.count===1&&g.row!==undefined&&Math.abs(g.gap-1)<.06},'jump')}catch{throw Error('down to '+name+' '+JSON.stringify(g))}}
+ await shot('question-button-down')
+ for(let i=0;i<2;i++){await press(claude,'down');await expect(claude,'down to the end',g=>g.bar[0]?.text==='질문 셋'&&g.gaps===1);await until(()=>js(`const b=window.__paneManagers.get('${claude.split(':')[0]}').getPanes().find(p=>p.leafId==='${claude.split(':')[1]}').terminal.buffer.active;return [...Array(${cr}).keys()].some(y=>b.getLine(b.viewportY+y).translateToString(true)==='답변 셋 ${cr*2-1}')`),'the last line of the answer');await delay(600)}
  await type(claude,'\x03');await delay(400);await type(claude,`while read f; do cat "$f"; done\r`)
 
  // Without a transcript the status row's text is used; with neither there is no bar.
