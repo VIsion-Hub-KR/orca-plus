@@ -1,0 +1,270 @@
+diff --git a/src/renderer/src/attention/pane-question-text.ts b/src/renderer/src/attention/pane-question-text.ts
+new file mode 100644
+index 00000000..70214d60
+--- /dev/null
++++ b/src/renderer/src/attention/pane-question-text.ts
+@@ -0,0 +1,252 @@
++/** Orca+: the user's own questions stand out in a Claude Code or Codex terminal.
++ *  Both agents pin the question of the part being read, but drop it at the bottom, where the user spends most
++ *  of the time. There the last question is drawn over the top rows, as the agents' own pinned line would be.
++ *  Every question on screen is redrawn over its own cells, bold and larger: a terminal grid has one font size. */
++import type { IBufferCell, Terminal } from '@xterm/xterm'
++import { useAppStore } from '@/store/index'
++import { forEachVisibleInternalPane } from '@/lib/pane-manager/pane-manager-registry'
++
++const LARGER_BY = 3
++const LAYER_CLASS = 'orca-plus-question-layer'
++const SCAN_MS = 250
++/** Below this the font would no longer read as larger, so the row is cut with an ellipsis instead. */
++const MIN_SQUEEZE = 0.75
++const AGENTS = new Set(['claude', 'codex'])
++
++type Colors = { background: string; color: string }
++type Row = { y: number; mark: string; text: string; colors: Colors }
++type Screen = { rows: Row[]; asked: boolean; composer: boolean }
++type Watched = { layer: HTMLElement; drawn: string; colors?: Colors }
++
++const watched = new WeakMap<Terminal, Watched>()
++let ruler: CanvasRenderingContext2D | null = null
++
++const rgb = (value: number): string =>
++  `rgb(${(value >> 16) & 255} ${(value >> 8) & 255} ${value & 255})`
++
++/** Columns from the left edge that share the first cell's background; 0 when the row is not one plain band. */
++function bandWidth(cells: (x: number) => IBufferCell | undefined, cols: number): number {
++  const first = cells(0)
++  if (!first?.isBgRGB()) {
++    return 0
++  }
++  const background = first.getBgColor()
++  let width = 0
++  while (width < cols) {
++    const cell = cells(width)
++    if (!cell?.isBgRGB() || cell.getBgColor() !== background) {
++      break
++    }
++    width += 1
++  }
++  // A selection or a hover chip recolours part of the row; leave that row to the terminal.
++  return width >= cols - 2 ? width : 0
++}
++
++/** Claude marks a question with ❯ on a band, Codex with a dim › on a band. Their input boxes have
++ *  no band and no dim mark respectively, so neither is mistaken for a question. */
++function readScreen(terminal: Terminal): Screen {
++  const { buffer, cols, rows } = terminal
++  const active = buffer.active
++  const out: Screen = { rows: [], asked: false, composer: false }
++  const foreground = terminal.options.theme?.foreground ?? '#fff'
++  let block: { background: number; colors: Colors } | null = null
++  for (let y = 0; y < rows; y += 1) {
++    const line = active.getLine(active.viewportY + y)
++    const first = line?.getCell(0)
++    if (!line || !first) {
++      block = null
++      continue
++    }
++    const mark = first.getChars()
++    const isMark = mark === '❯' || mark === '›'
++    out.composer ||= isMark || /^\s{0,4}[❯›]/.test(line.translateToString(true, 0, 8))
++    const banded = first.isBgRGB()
++    if (isMark && banded && (mark === '❯' || first.isDim() !== 0)) {
++      out.asked = true
++      const letter = line.getCell(2)
++      block = {
++        background: first.getBgColor(),
++        colors: {
++          background: rgb(first.getBgColor()),
++          color: letter?.isFgRGB() ? rgb(letter.getFgColor()) : foreground
++        }
++      }
++    } else if (isMark || !block || !banded || first.getBgColor() !== block.background) {
++      block = null
++    }
++    if (block && bandWidth((x) => line.getCell(x), cols) > 0) {
++      const text = line.translateToString(true, 2).trimEnd()
++      if (text) {
++        out.rows.push({ y, mark: isMark ? mark : '', text, colors: block.colors })
++      }
++    }
++  }
++  return out
++}
++
++function paneQuestion(container: HTMLElement): { agent: string; prompt: string } | null {
++  const tab = container.closest<HTMLElement>('[data-terminal-tab-id]')?.dataset.terminalTabId
++  const row = useAppStore
++    .getState()
++    .agentStatusByPaneKey.get(`${tab}:${container.dataset.leafId ?? ''}`)
++  return row?.prompt && row.agentType && AGENTS.has(row.agentType)
++    ? { agent: row.agentType, prompt: row.prompt }
++    : null
++}
++
++function textWidth(text: string, font: string): number {
++  ruler ??= document.createElement('canvas').getContext('2d')
++  if (!ruler) {
++    return 0
++  }
++  ruler.font = font
++  return ruler.measureText(text).width
++}
++
++function element(className: string, text: string, style: Partial<CSSStyleDeclaration>): HTMLElement {
++  const node = document.createElement('div')
++  node.className = className
++  node.textContent = text
++  Object.assign(node.style, style)
++  return node
++}
++
++function draw(terminal: Terminal, container: HTMLElement, entry: Watched): void {
++  const screen = terminal.element?.querySelector<HTMLElement>('.xterm-screen')
++  if (!screen) {
++    return
++  }
++  // Both agents draw full screen; a shell, vim or an ended agent in the same pane is left alone.
++  const question =
++    terminal.buffer.active.type === 'alternate' ? paneQuestion(container) : null
++  const seen = question ? readScreen(terminal) : { rows: [], asked: false, composer: false }
++  const pinned = question && seen.composer && !seen.asked ? question : null
++  const rows = terminal.hasSelection() ? [] : seen.rows
++  entry.colors = seen.rows[0]?.colors ?? entry.colors
++  const { fontFamily = 'monospace', fontSize = 14 } = terminal.options
++  // Cell size comes from the renderer's inline size, so an unchanged screen costs no layout.
++  const drawn = JSON.stringify([
++    rows,
++    pinned,
++    entry.colors,
++    fontFamily,
++    fontSize,
++    terminal.cols,
++    terminal.rows,
++    screen.style.width,
++    screen.style.height
++  ])
++  if (entry.layer.parentElement !== screen) {
++    screen.append(entry.layer)
++  } else if (entry.drawn === drawn) {
++    return
++  }
++  entry.drawn = drawn
++  const cellWidth = screen.clientWidth / terminal.cols
++  const cellHeight = screen.clientHeight / terminal.rows
++  const size = fontSize + LARGER_BY
++  const font = `700 ${size}px ${fontFamily}`
++  Object.assign(entry.layer.style, {
++    position: 'absolute',
++    inset: '0',
++    zIndex: '5',
++    overflow: 'hidden',
++    pointerEvents: 'none',
++    font,
++    whiteSpace: 'pre'
++  })
++  const nodes = rows.map(({ y, mark, text, colors }) => {
++    const room = (terminal.cols - 2) * cellWidth
++    const squeeze = Math.max(MIN_SQUEEZE, Math.min(1, room / textWidth(text, font)))
++    const row = element('orca-plus-question', '', {
++      ...colors,
++      position: 'absolute',
++      left: '0',
++      right: '0',
++      top: `${y * cellHeight}px`,
++      height: `${cellHeight}px`,
++      lineHeight: `${cellHeight}px`
++    })
++    row.append(
++      element('', mark, { position: 'absolute', left: '0', opacity: '.6' }),
++      element('', text, {
++        position: 'absolute',
++        left: `${2 * cellWidth}px`,
++        width: `${room / squeeze}px`,
++        overflow: 'hidden',
++        textOverflow: 'ellipsis',
++        transform: `scaleX(${squeeze})`,
++        transformOrigin: 'left'
++      })
++    )
++    return row
++  })
++  if (pinned) {
++    const lineHeight = Math.max(cellHeight, Math.ceil(size * 1.2))
++    const room = (terminal.cols - 3) * cellWidth
++    const lines = textWidth(pinned.prompt, font) > room ? 2 : 1
++    // Whole rows only, so no line of the answer is cut in half under the edge.
++    const height = Math.ceil((lines * lineHeight + 6) / cellHeight) * cellHeight
++    const bar = element('orca-plus-question-pinned', '', {
++      ...(entry.colors ?? {
++        background: `color-mix(in srgb, ${terminal.options.theme?.foreground ?? '#fff'} 16%, ${terminal.options.theme?.background ?? '#000'})`,
++        color: terminal.options.theme?.foreground ?? '#fff'
++      }),
++      position: 'absolute',
++      left: '0',
++      right: '0',
++      top: '0',
++      height: `${height}px`,
++      display: 'flex',
++      alignItems: 'center'
++    })
++    const text = element('', pinned.prompt, {
++      flex: '1',
++      marginRight: `${cellWidth}px`,
++      lineHeight: `${lineHeight}px`,
++      whiteSpace: 'normal',
++      overflowWrap: 'anywhere',
++      overflow: 'hidden',
++      display: '-webkit-box'
++    })
++    text.style.setProperty('-webkit-box-orient', 'vertical')
++    text.style.setProperty('-webkit-line-clamp', String(lines))
++    bar.append(
++      element('', pinned.agent === 'codex' ? '›' : '❯', {
++        flex: `0 0 ${2 * cellWidth}px`,
++        alignSelf: 'flex-start',
++        lineHeight: `${lineHeight}px`,
++        marginTop: `${(height - lines * lineHeight) / 2}px`,
++        opacity: '.6'
++      }),
++      text
++    )
++    nodes.push(bar)
++  }
++  entry.layer.replaceChildren(...nodes)
++}
++
++function watch(terminal: Terminal, container: HTMLElement): Watched {
++  const layer = document.createElement('div')
++  layer.className = LAYER_CLASS
++  layer.ariaHidden = 'true'
++  const entry: Watched = { layer, drawn: '' }
++  watched.set(terminal, entry)
++  const redraw = (): void => draw(terminal, container, entry)
++  // The terminal drops these with itself.
++  terminal.onRender(redraw)
++  terminal.onSelectionChange(redraw)
++  return entry
++}
++
++/** A clock finds new panes and questions that arrive while a terminal is still; output redraws at once. */
++export function installPaneQuestionText(): void {
++  setInterval(() => {
++    forEachVisibleInternalPane(({ terminal, container }) => {
++      if (terminal.element) {
++        draw(terminal, container, watched.get(terminal) ?? watch(terminal, container))
++      }
++    })
++  }, SCAN_MS)
++}
+diff --git a/src/renderer/src/main.tsx b/src/renderer/src/main.tsx
+index b4b07f6f..1ea710c6 100644
+--- a/src/renderer/src/main.tsx
++++ b/src/renderer/src/main.tsx
+@@ -21,2 +21,3 @@ import { installOwnerNoticeSound } from './attention/owner-notice-sound'
+ import { installRunningPaneGlow } from './attention/finished-pane-glow'
++import { installPaneQuestionText } from './attention/pane-question-text'
+ import { I18nProvider } from './i18n/I18nProvider'
+@@ -49,2 +50,3 @@ installOwnerNoticeSound()
+ installRunningPaneGlow()
++installPaneQuestionText()
+ installAutomationHostDiagnostic()

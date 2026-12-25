@@ -5,7 +5,7 @@ v=$1
 kit=$2
 root=$PWD
 export ORCA_BACKGROUND_LAUNCH=1 CSC_IDENTITY_AUTO_DISCOVERY=false GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.11" CI=1
+export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.12" CI=1
 unset NODE_OPTIONS GH_TOKEN GITHUB_TOKEN
 if [[ -d "$HOME/.rustup/toolchains/1.95.0-aarch64-apple-darwin" ]]; then export RUSTUP_TOOLCHAIN=1.95.0-aarch64-apple-darwin; fi
 step(){ echo "== $* $(date +%T)"; }
@@ -41,13 +41,16 @@ else
   git add -A
   git apply --3way --index "$glow"
 fi
+step question-text
+git apply --check "$kit/question-text.patch"
+git apply "$kit/question-text.patch"
 export ORCA_COMPUTER_MACOS_BUNDLE_ID=com.visionhub.orca-widths.computer-use
 swift test -j 3 --package-path native/computer-use-macos --filter 'OrcaPlusHostTests|AgentPeerSigningPolicyTests'
 
 git diff --check
 cp "$kit"/*.cjs "$kit"/*.ts "$root/"
 # Give a loaded Mac time to create the hidden test windows.
-sed -i '' 's/i<160/i<400/;s/55000/95000/;s/85000/125000/' "$root/overlap.cjs" "$root/multi-window.cjs" "$root/chords.cjs" "$root/cycle.cjs" "$root/finished.cjs"
+sed -i '' 's/i<160/i<400/;s/55000/95000/;s/85000/125000/' "$root/overlap.cjs" "$root/multi-window.cjs" "$root/chords.cjs" "$root/cycle.cjs" "$root/finished.cjs" "$root/question.cjs"
 step dependencies
 pnpm install --frozen-lockfile --ignore-scripts
 if [[ "$(bun --version)" == "$(cat config/.bun-version)" ]]; then
@@ -77,7 +80,7 @@ cp -cR out ../fixture/out
 cp package.json ../fixture/
 for i in node_modules resources config src; do ln -s "$PWD/$i" "../fixture/$i"; done
 (cd .. && bun parked.ts && bun layout.ts)
-for testname in overlap multi-window chords cycle finished; do
+for testname in overlap multi-window chords cycle finished question; do
  step "$testname"
  p=$(mktemp -d /tmp/ow-test.XXXXXXXX)
  trap '/bin/rm -rf "${p:?}"' EXIT
