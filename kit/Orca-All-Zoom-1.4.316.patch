@@ -94,7 +94,7 @@ index 7b230a8129a9be162d384d0d7a3244200b116190..ae50340b62dea2d6afe108ac8fb990ca
      appMenuLabel: state.devInstanceIdentity?.name ?? app.name,
      ...getAppMenuQuitHandlers(),
 diff --git a/src/main/window/app-window-registry.ts b/src/main/window/app-window-registry.ts
-index 444da47cb6611f39500a87b31056cf9694984a51..e7a2b45c9299c20fe5eb75a38c0271d3219e7880 100644
+index 444da47cb6611f39500a87b31056cf9694984a51..167cfd8b8d77d1f62e2ea6f5c4427c30918f2da2 100644
 --- a/src/main/window/app-window-registry.ts
 +++ b/src/main/window/app-window-registry.ts
 @@ -92,6 +92,47 @@ export function assertAppWindowKeyAvailable(kind: AppWindowKind, windowKey: stri
@@ -145,7 +145,7 @@ index 444da47cb6611f39500a87b31056cf9694984a51..e7a2b45c9299c20fe5eb75a38c0271d3
  export function registerAppWindow(
    window: BrowserWindow,
    options: { kind: AppWindowKind; restore: AppWindowRestore; windowKey?: string }
-@@ -125,6 +166,39 @@ export function registerAppWindow(
+@@ -125,6 +166,47 @@ export function registerAppWindow(
      }
    }
  
@@ -154,10 +154,18 @@ index 444da47cb6611f39500a87b31056cf9694984a51..e7a2b45c9299c20fe5eb75a38c0271d3
 +      process.platform !== 'darwin' ||
 +      event.defaultPrevented ||
 +      input.type !== 'keyDown' ||
-+      !input.meta ||
 +      !input.alt ||
 +      input.control
 +    ) {
++      return
++    }
++    // Option+Tab walks the visible panes; Shift reverses. Main owns it so IME and xterm never see it.
++    if (!input.meta && input.code === 'Tab') {
++      event.preventDefault()
++      contents.send('terminal:cycle-panes', input.shift ? -1 : 1)
++      return
++    }
++    if (!input.meta) {
 +      return
 +    }
 +    // Only these physical chords may bypass the editor and IME capture guards.
@@ -185,7 +193,7 @@ index 444da47cb6611f39500a87b31056cf9694984a51..e7a2b45c9299c20fe5eb75a38c0271d3
    const onRendererGone = (): void => {
      if (entriesByWebContentsId.get(entry.webContentsId) === entry) {
        crashedWebContentsIds.add(entry.webContentsId)
-@@ -146,6 +220,7 @@ export function registerAppWindow(
+@@ -146,6 +228,7 @@ export function registerAppWindow(
      }
      unregistered = true
      if (typeof contents.off === 'function') {
@@ -194,10 +202,10 @@ index 444da47cb6611f39500a87b31056cf9694984a51..e7a2b45c9299c20fe5eb75a38c0271d3
        contents.off('did-finish-load', onRendererLoaded)
      }
 diff --git a/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts b/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
-index 4d7f6d6b486390c68e812804532d5bf2df86fb0c..ba444b7da0f35dc62892f6baa34167888badf6c5 100644
+index 4d7f6d6b486390c68e812804532d5bf2df86fb0c..db082d56eb7ce425669412ee156095478d68006f 100644
 --- a/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
 +++ b/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
-@@ -95,6 +95,15 @@ export const uiClipboardAndWindowControlsApi = {
+@@ -95,6 +95,19 @@ export const uiClipboardAndWindowControlsApi = {
    replyAgentPaneActivity: (reply: AgentPaneActivityReply): void => {
      ipcRenderer.send('ui:agentPaneActivityReply', reply)
    },
@@ -205,6 +213,10 @@ index 4d7f6d6b486390c68e812804532d5bf2df86fb0c..ba444b7da0f35dc62892f6baa3416788
 +    subscribeToIpc(
 +      'terminal:equalize-groups',
 +      (_event: Electron.IpcRendererEvent, axis: 'horizontal' | 'vertical') => callback(axis)
++    ),
++  onCyclePanes: (callback: (step: 1 | -1) => void): (() => void) =>
++    subscribeToIpc('terminal:cycle-panes', (_event: Electron.IpcRendererEvent, step: 1 | -1) =>
++      callback(step)
 +    ),
 +  onAllTerminalZoom: (callback: (size: number | null) => void): (() => void) =>
 +    subscribeToIpc('terminal:zoom-all', (_event: Electron.IpcRendererEvent, size: number | null) =>
@@ -214,14 +226,15 @@ index 4d7f6d6b486390c68e812804532d5bf2df86fb0c..ba444b7da0f35dc62892f6baa3416788
      const listener = (_event: Electron.IpcRendererEvent, direction: 'in' | 'out' | 'reset') =>
        callback(direction)
 diff --git a/src/preload/api/window-ui/ui-command-event-api.ts b/src/preload/api/window-ui/ui-command-event-api.ts
-index ea53ee279d3bf07a87c7a17dc9ec04faae312ac2..4106834d6521f67cc6070f5d69103665909b5237 100644
+index ea53ee279d3bf07a87c7a17dc9ec04faae312ac2..d38a3367cc12b13ba43e5a09dae1d0bc07120d53 100644
 --- a/src/preload/api/window-ui/ui-command-event-api.ts
 +++ b/src/preload/api/window-ui/ui-command-event-api.ts
-@@ -303,6 +303,8 @@ export type UiCommandEventApi = {
+@@ -303,6 +303,9 @@ export type UiCommandEventApi = {
    onWorkspaceSleep: (callback: (notice: WorkspaceSleepNotice) => void) => () => void
    onProjectMovePause?: (callback: (request: ProjectMovePauseRequest) => void) => () => void
    respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
 +  onEqualizeGroups?: (callback: (axis: 'horizontal' | 'vertical') => void) => () => void
++  onCyclePanes?: (callback: (step: 1 | -1) => void) => () => void
 +  onAllTerminalZoom?: (callback: (size: number | null) => void) => () => void
    onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
    onSystemResumed: (callback: () => void) => () => void
@@ -523,16 +536,17 @@ index 81028d3780ed99e05bbeb452d0d7e3fc7a6805f3..e365c4c7d8e58a958048bcc9e3cee098
    ...PLUGIN_COMMAND_ALIAS_ACTION_IDS
  ]
 diff --git a/src/renderer/src/hooks/ipc-events/native-app/zoom-ipc-bridge.ts b/src/renderer/src/hooks/ipc-events/native-app/zoom-ipc-bridge.ts
-index d4f2528b64603cb2a0b59698c2b54d8a2b10b2ff..2ed4f2a09cf4bf243f186f38efa3aec4847ee0b3 100644
+index d4f2528b64603cb2a0b59698c2b54d8a2b10b2ff..5e663e20085668458ed878642184381f13c4831a 100644
 --- a/src/renderer/src/hooks/ipc-events/native-app/zoom-ipc-bridge.ts
 +++ b/src/renderer/src/hooks/ipc-events/native-app/zoom-ipc-bridge.ts
-@@ -1,3 +1,5 @@
+@@ -1,3 +1,6 @@
 +import { equalizeGroupSizesThroughLayoutOwner } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
++import { cyclePaneFocus } from '@/runtime/workspace-layout/commands/cycle-pane-focus'
 +import { zoomAllTerminals } from '@/components/terminal-pane/appearance/terminal-font-size-overrides'
  import { nativeChatOwnsFontZoom } from '@/components/native-chat/appearance/native-chat-font-size'
  import { writeNativeChatFontSize } from '@/components/native-chat/appearance/native-chat-font-size-write'
  import { applyUIZoom } from '@/app-shell/chrome/ui-zoom'
-@@ -36,6 +38,24 @@ import {
+@@ -36,6 +39,30 @@ import {
  } from '@/components/editor/viewer-viewport/viewer-zoom-request'
  
  export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
@@ -544,6 +558,12 @@ index d4f2528b64603cb2a0b59698c2b54d8a2b10b2ff..2ed4f2a09cf4bf243f186f38efa3aec4
 +  })
 +  if (stopEqualize) {
 +    unsubs.push(stopEqualize)
++  }
++  const stopCycle = window.api.ui.onCyclePanes?.((step) => {
++    cyclePaneFocus(step)
++  })
++  if (stopCycle) {
++    unsubs.push(stopCycle)
 +  }
 +  const stopAllZoom = window.api.ui.onAllTerminalZoom?.((size) => {
 +    const percent = zoomAllTerminals(useAppStore.getState(), size)
@@ -647,6 +667,107 @@ index 0000000000000000000000000000000000000000..24eb384dcce31b0ec0d3510ea74e9764
 +    ['tab.equalizeGroupWidths', () => equalize('tab.equalizeGroupWidths', 'horizontal')],
 +    ['tab.equalizeGroupHeights', () => equalize('tab.equalizeGroupHeights', 'vertical')]
 +  ]
++}
+diff --git a/src/renderer/src/runtime/workspace-layout/commands/cycle-pane-focus.ts b/src/renderer/src/runtime/workspace-layout/commands/cycle-pane-focus.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..82a5bb62d2cba4e2e5dceeece23999555a7c9465
+--- /dev/null
++++ b/src/renderer/src/runtime/workspace-layout/commands/cycle-pane-focus.ts
+@@ -0,0 +1,95 @@
++import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
++import { UNCOVERED_TERMINAL_LEAF_SELECTOR } from '@/components/terminal-pane/chat/native-chat-covered-pane'
++import { useAppStore } from '@/store/index'
++import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
++
++type PaneTarget = { groupId: string; terminalTabId: string | null; leafId: string | null }
++
++function groupIdsInVisualOrder(node: TabGroupLayoutNode): string[] {
++  return node.type === 'leaf'
++    ? [node.groupId]
++    : [...groupIdsInVisualOrder(node.first), ...groupIdsInVisualOrder(node.second)]
++}
++
++function terminalTabElement(terminalTabId: string): Element | null {
++  return document.querySelector(`[data-terminal-tab-id="${CSS.escape(terminalTabId)}"]`)
++}
++
++// Read leaves from the DOM so an expanded pane or a chat-covered split is skipped like the eye skips it.
++function visibleLeafIds(terminalTabId: string): string[] {
++  const tab = terminalTabElement(terminalTabId)
++  if (!tab) {
++    return []
++  }
++  return Array.from(tab.querySelectorAll<HTMLElement>(UNCOVERED_TERMINAL_LEAF_SELECTOR))
++    .filter((leaf) => leaf.querySelector('.xterm-helper-textarea') && leaf.offsetParent !== null)
++    .map((leaf) => leaf.getAttribute('data-leaf-id') ?? '')
++    .filter(Boolean)
++}
++
++function collectTargets(worktreeId: string): PaneTarget[] {
++  const state = useAppStore.getState()
++  const layout = state.layoutByWorktree[worktreeId]
++  const groups = state.groupsByWorktree[worktreeId] ?? []
++  const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
++  const groupIds = layout ? groupIdsInVisualOrder(layout) : groups.map((group) => group.id)
++  return groupIds.flatMap((groupId): PaneTarget[] => {
++    const group = groups.find((candidate) => candidate.id === groupId)
++    const tab = group?.activeTabId ? tabs.find((t) => t.id === group.activeTabId) : undefined
++    if (!group || tab?.contentType !== 'terminal') {
++      return group ? [{ groupId, terminalTabId: null, leafId: null }] : []
++    }
++    const leafIds = visibleLeafIds(tab.entityId)
++    return leafIds.length > 0
++      ? leafIds.map((leafId) => ({ groupId, terminalTabId: tab.entityId, leafId }))
++      : [{ groupId, terminalTabId: tab.entityId, leafId: null }]
++  })
++}
++
++function currentIndex(targets: PaneTarget[], activeGroupId: string | undefined): number {
++  const focusedLeaf = document.activeElement?.closest('[data-leaf-id]')
++  const focusedLeafId = focusedLeaf?.getAttribute('data-leaf-id')
++  if (focusedLeafId) {
++    const byFocus = targets.findIndex(
++      (target) =>
++        target.leafId === focusedLeafId &&
++        target.terminalTabId !== null &&
++        terminalTabElement(target.terminalTabId)?.contains(focusedLeaf ?? null)
++    )
++    if (byFocus !== -1) {
++      return byFocus
++    }
++  }
++  const state = useAppStore.getState()
++  const inGroup = targets.filter((target) => target.groupId === activeGroupId)
++  const activeLeafId = inGroup[0]?.terminalTabId
++    ? state.terminalLayoutsByTabId[inGroup[0].terminalTabId]?.activeLeafId
++    : null
++  const byStore = targets.findIndex(
++    (target) => target.groupId === activeGroupId && target.leafId === activeLeafId
++  )
++  return byStore !== -1 ? byStore : targets.findIndex((target) => target.groupId === activeGroupId)
++}
++
++/** Move focus to the next visible pane across tab groups and terminal splits, wrapping at the end. */
++export function cyclePaneFocus(step: 1 | -1): boolean {
++  const state = useAppStore.getState()
++  const worktreeId = state.activeWorktreeId
++  if (!worktreeId || state.activeModal !== 'none') {
++    return false
++  }
++  const targets = collectTargets(worktreeId)
++  if (targets.length < 2) {
++    return false
++  }
++  const from = currentIndex(targets, state.activeGroupIdByWorktree[worktreeId])
++  const next = targets[(Math.max(from, 0) + step + targets.length) % targets.length]
++  state.focusGroup(worktreeId, next.groupId)
++  if (next.terminalTabId) {
++    focusTerminalTabSurface(next.terminalTabId, next.leafId)
++  } else if (document.activeElement instanceof HTMLElement) {
++    // Non-terminal groups take keys on their own click target; release the old xterm so typing cannot leak back.
++    document.activeElement.blur()
++  }
++  return true
 +}
 diff --git a/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts b/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts
 index ffc37bde07aad92cae5a8656e6069d10a6e22b01..0c520e36827c5bcd3edb1e758db35cb0f4a498c6 100644

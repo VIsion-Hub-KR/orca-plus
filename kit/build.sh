@@ -5,7 +5,7 @@ v=$1
 kit=$2
 root=$PWD
 export ORCA_BACKGROUND_LAUNCH=1 CSC_IDENTITY_AUTO_DISCOVERY=false GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.7" CI=1
+export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.8" CI=1
 unset NODE_OPTIONS GH_TOKEN GITHUB_TOKEN
 if [[ -d "$HOME/.rustup/toolchains/1.95.0-aarch64-apple-darwin" ]]; then export RUSTUP_TOOLCHAIN=1.95.0-aarch64-apple-darwin; fi
 step(){ echo "== $* $(date +%T)"; }
@@ -31,7 +31,7 @@ fi
 git diff --check
 cp "$kit"/*.cjs "$kit"/*.ts "$root/"
 # Give a loaded Mac time to create the hidden test windows.
-sed -i '' 's/i<160/i<400/;s/55000/95000/;s/85000/125000/' "$root/overlap.cjs" "$root/multi-window.cjs" "$root/chords.cjs"
+sed -i '' 's/i<160/i<400/;s/55000/95000/;s/85000/125000/' "$root/overlap.cjs" "$root/multi-window.cjs" "$root/chords.cjs" "$root/cycle.cjs"
 step dependencies
 pnpm install --frozen-lockfile --ignore-scripts
 if [[ "$(bun --version)" == "$(cat config/.bun-version)" ]]; then
@@ -59,7 +59,7 @@ cp -cR out ../fixture/out
 cp package.json ../fixture/
 for i in node_modules resources config src; do ln -s "$PWD/$i" "../fixture/$i"; done
 (cd .. && bun parked.ts && bun layout.ts)
-for testname in overlap multi-window chords; do
+for testname in overlap multi-window chords cycle; do
  step "$testname"
  p=$(mktemp -d /tmp/ow-test.XXXXXXXX)
  trap '/bin/rm -rf "${p:?}"' EXIT
