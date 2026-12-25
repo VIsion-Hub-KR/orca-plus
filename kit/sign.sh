@@ -39,8 +39,13 @@ security unlock-keychain -p "$(cat "$dir/password")" "$keychain"
 sign(){ HOME="$dir/home" codesign -f -s "$leaf" --timestamp=none "$@"; }
 res="$app/Contents/Resources"
 # --deep does not reach these. The tools get a fixed name; the default one changes with every build.
-sign -i com.visionhub.orca-widths.terminal-host "$res/bin/orca-terminal-host" \
-  "$app/Contents/Helpers/Orca Agents.app/Contents/Resources/daemon/bin/orca-terminal-host"
+sign -i com.visionhub.orca-widths.terminal-host "$res/bin/orca-terminal-host"
 sign -i com.visionhub.orca-widths.sidecar "$res/bin/orca-sidecar"
 sign --deep --preserve-metadata=identifier,entitlements "$res/Orca Computer Use.app" "$res/Orca Menu Bar.app"
 sign --deep "$app"
+# From 1.4.322 the terminal host inside Orca Agents carries the app's own name, as in the official app. --deep names
+# it after its file, so it is signed after that, and the two apps around it are sealed again.
+agents="$app/Contents/Helpers/Orca Agents.app"
+sign -i com.visionhub.orca-widths "$agents/Contents/MacOS/orca-terminal-host"
+sign "$agents"
+sign "$app"

@@ -1,9 +1,9 @@
 diff --git a/src/main/window/app-window-registry.ts b/src/main/window/app-window-registry.ts
-index 167cfd8b..4a39a1bc 100644
+index 321382ee994f45d839c282bce45c5503ca94023e..17ec31732c0f4a22051b4f4db5d74314cfefa65f 100644
 --- a/src/main/window/app-window-registry.ts
 +++ b/src/main/window/app-window-registry.ts
-@@ -166,6 +166,13 @@ export function registerAppWindow(
-     }
+@@ -172,6 +172,13 @@ export function registerAppWindow(
+     window.on('focus', onFocus)
    }
  
 +  // Only while the cursor is in an agent's pane; elsewhere Option+B is a word back and Option+G a character.
@@ -16,7 +16,7 @@ index 167cfd8b..4a39a1bc 100644
    const handleTerminalShortcuts = (event: Electron.Event, input: Electron.Input): void => {
      if (
        process.platform !== 'darwin' ||
-@@ -183,6 +190,13 @@ export function registerAppWindow(
+@@ -189,6 +196,13 @@ export function registerAppWindow(
        return
      }
      if (!input.meta) {
@@ -30,7 +30,7 @@ index 167cfd8b..4a39a1bc 100644
        return
      }
      // Only these physical chords may bypass the editor and IME capture guards.
-@@ -206,6 +220,7 @@ export function registerAppWindow(
+@@ -212,6 +226,7 @@ export function registerAppWindow(
    }
    if (entry.trust === 'full' && process.platform === 'darwin') {
      contents.on('before-input-event', handleTerminalShortcuts)
@@ -38,7 +38,7 @@ index 167cfd8b..4a39a1bc 100644
    }
    const onRendererGone = (): void => {
      if (entriesByWebContentsId.get(entry.webContentsId) === entry) {
-@@ -229,6 +244,7 @@ export function registerAppWindow(
+@@ -235,6 +250,7 @@ export function registerAppWindow(
      unregistered = true
      if (typeof contents.off === 'function') {
        contents.off('before-input-event', handleTerminalShortcuts)
@@ -47,10 +47,10 @@ index 167cfd8b..4a39a1bc 100644
        contents.off('did-finish-load', onRendererLoaded)
      }
 diff --git a/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts b/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
-index db082d56..b091526e 100644
+index 94f4dbb2b331928e6c09a2e6c643a0c6866c44ce..c369f0b8fb41a34f6c802a2d86c79d5aab706053 100644
 --- a/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
 +++ b/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
-@@ -104,6 +104,13 @@ export const uiClipboardAndWindowControlsApi = {
+@@ -105,6 +105,13 @@ export const uiClipboardAndWindowControlsApi = {
      subscribeToIpc('terminal:cycle-panes', (_event: Electron.IpcRendererEvent, step: 1 | -1) =>
        callback(step)
      ),
@@ -65,10 +65,10 @@ index db082d56..b091526e 100644
      subscribeToIpc('terminal:zoom-all', (_event: Electron.IpcRendererEvent, size: number | null) =>
        callback(size)
 diff --git a/src/preload/api/window-ui/ui-command-event-api.ts b/src/preload/api/window-ui/ui-command-event-api.ts
-index 4728c077..90dda3be 100644
+index 6437b10336a1a825833c8bfffc8c9c06a245b09c..4c95051b5a0d61bc860f3546388db10b819973d7 100644
 --- a/src/preload/api/window-ui/ui-command-event-api.ts
 +++ b/src/preload/api/window-ui/ui-command-event-api.ts
-@@ -306,6 +306,8 @@ export type UiCommandEventApi = {
+@@ -307,6 +307,8 @@ export type UiCommandEventApi = {
    respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
    onEqualizeGroups?: (callback: (axis: 'horizontal' | 'vertical') => void) => () => void
    onCyclePanes?: (callback: (step: 1 | -1) => void) => () => void
@@ -77,9 +77,29 @@ index 4728c077..90dda3be 100644
    onAllTerminalZoom?: (callback: (size: number | null) => void) => () => void
    onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
    onSystemResumed: (callback: () => void) => () => void
+diff --git a/src/renderer/src/assets/main.css b/src/renderer/src/assets/main.css
+index 37f38968559ad4d5904b053c4deaa81effb342c6..8496f8c0e865f884ad2c331e1055af12225cd101 100644
+--- a/src/renderer/src/assets/main.css
++++ b/src/renderer/src/assets/main.css
+@@ -14,6 +14,15 @@
+   font-display: swap;
+ }
+ 
++/* Orca+: the questions' font, for a Mac that does not have it installed. */
++@font-face {
++  font-family: 'Pretendard Variable';
++  src: url('./fonts/PretendardVariable.woff2') format('woff2');
++  font-weight: 45 920;
++  font-style: normal;
++  font-display: swap;
++}
++
+ @font-face {
+   font-family: 'Orca Nerd Font Symbols';
+   src: url('./fonts/SymbolsNerdFontMono-Regular.woff2') format('woff2');
 diff --git a/src/renderer/src/attention/pane-question-antigravity.ts b/src/renderer/src/attention/pane-question-antigravity.ts
 new file mode 100644
-index 00000000..d95c054a
+index 0000000000000000000000000000000000000000..d95c054a1b09921581b09b1264ce6f21c78a38e0
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-antigravity.ts
 @@ -0,0 +1,118 @@
@@ -203,7 +223,7 @@ index 00000000..d95c054a
 +}
 diff --git a/src/renderer/src/attention/pane-question-buttons.ts b/src/renderer/src/attention/pane-question-buttons.ts
 new file mode 100644
-index 00000000..4c510c84
+index 0000000000000000000000000000000000000000..4c510c847427f9c0c69eacbde70cfea515ac06ad
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-buttons.ts
 @@ -0,0 +1,109 @@
@@ -318,10 +338,10 @@ index 00000000..4c510c84
 +}
 diff --git a/src/renderer/src/attention/pane-question-draw.ts b/src/renderer/src/attention/pane-question-draw.ts
 new file mode 100644
-index 00000000..87876302
+index 0000000000000000000000000000000000000000..d9ce943e5a01c98f5541cde1c74da6145497d0bb
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-draw.ts
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,226 @@
 +/** Orca+: draws the user's questions over a terminal's rows. */
 +import type { Block } from './pane-question-screen'
 +
@@ -369,6 +389,22 @@ index 00000000..87876302
 +  room: number
 +  base: number
 +  question: number
++}
++
++let isFontLoaded = false
++
++/** Text measured before the bundled font has loaded has other widths, so the screen is drawn again after it. */
++export function questionFontLoaded(): boolean {
++  return isFontLoaded
++}
++
++export function loadQuestionFont(): void {
++  void document.fonts
++    .load(`700 16px 'Pretendard Variable'`, '가a')
++    .then(() => {
++      isFontLoaded = true
++    })
++    .catch(() => undefined)
 +}
 +
 +let ruler: CanvasRenderingContext2D | null = null
@@ -534,7 +570,7 @@ index 00000000..87876302
 +}
 diff --git a/src/renderer/src/attention/pane-question-history.ts b/src/renderer/src/attention/pane-question-history.ts
 new file mode 100644
-index 00000000..2ab3d2e8
+index 0000000000000000000000000000000000000000..2ab3d2e8c97110ec65ce90d68be508d66c9be547
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-history.ts
 @@ -0,0 +1,193 @@
@@ -733,7 +769,7 @@ index 00000000..2ab3d2e8
 +}
 diff --git a/src/renderer/src/attention/pane-question-jump.ts b/src/renderer/src/attention/pane-question-jump.ts
 new file mode 100644
-index 00000000..ddf83215
+index 0000000000000000000000000000000000000000..ddf83215d1da77a59c47e22c2767b93f1483de7b
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-jump.ts
 @@ -0,0 +1,304 @@
@@ -1043,7 +1079,7 @@ index 00000000..ddf83215
 +}
 diff --git a/src/renderer/src/attention/pane-question-keys.ts b/src/renderer/src/attention/pane-question-keys.ts
 new file mode 100644
-index 00000000..822912f3
+index 0000000000000000000000000000000000000000..822912f300d43255fbd48efebeac0b812973e1f5
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-keys.ts
 @@ -0,0 +1,27 @@
@@ -1076,7 +1112,7 @@ index 00000000..822912f3
 +}
 diff --git a/src/renderer/src/attention/pane-question-screen.ts b/src/renderer/src/attention/pane-question-screen.ts
 new file mode 100644
-index 00000000..546c73be
+index 0000000000000000000000000000000000000000..546c73be27deb54d06fe98a1af649d765542006f
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-screen.ts
 @@ -0,0 +1,93 @@
@@ -1175,10 +1211,10 @@ index 00000000..546c73be
 +}
 diff --git a/src/renderer/src/attention/pane-question-text.ts b/src/renderer/src/attention/pane-question-text.ts
 new file mode 100644
-index 00000000..5e88470b
+index 0000000000000000000000000000000000000000..e2467257fef8e0bf2be18202e0c333555502235c
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-text.ts
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,191 @@
 +/** Orca+: the user's own questions stand out in a Claude Code, Codex or Antigravity terminal.
 + *  Claude Code and Codex pin the question of the part being read, but cut it to one row, and drop it at the bottom, where
 + *  the user spends most of the time. Here the whole question is drawn over the top rows in both cases.
@@ -1195,7 +1231,9 @@ index 00000000..5e88470b
 +  addPinned,
 +  drawBlock,
 +  FONT,
++  loadQuestionFont,
 +  measureRows,
++  questionFontLoaded,
 +  tint,
 +  questionSize,
 +  SPACING,
@@ -1285,6 +1323,7 @@ index 00000000..5e88470b
 +    pinned,
 +    fontFamily,
 +    fontSize,
++    questionFontLoaded(),
 +    cell.question,
 +    terminal.cols,
 +    terminal.rows,
@@ -1358,6 +1397,7 @@ index 00000000..5e88470b
 +/** A clock finds new panes and questions that arrive while a terminal is still; output redraws at once. */
 +export function installPaneQuestionText(): void {
 +  installPaneQuestionKeys()
++  loadQuestionFont()
 +  setInterval(() => {
 +    forEachVisibleInternalPane(({ terminal, container }) => {
 +      if (terminal.element) {
@@ -1367,7 +1407,7 @@ index 00000000..5e88470b
 +  }, SCAN_MS)
 +}
 diff --git a/src/renderer/src/main.tsx b/src/renderer/src/main.tsx
-index b4b07f6f..1ea710c6 100644
+index b4b07f6f20fdd3928f1c39537a408b0cf62c8400..1ea710c6705f27b5b91c7252caee3c966afcfe0a 100644
 --- a/src/renderer/src/main.tsx
 +++ b/src/renderer/src/main.tsx
 @@ -19,6 +19,7 @@ import { installRelayedWslHostStatuses } from './runtime/hosts/relayed-wsl-hosts

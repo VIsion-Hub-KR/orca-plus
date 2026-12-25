@@ -3,11 +3,11 @@ title: "Orca+"
 scope: public
 sensitivity: public
 owner: Vision Hub
-summary: "공식 Orca에 칸 정리, 상태 불빛, 질문 띠, 질문 이동을 더하는 macOS용 패치와 자동 빌드 도구입니다."
-tags: [Orca, macOS, Claude Code, Codex, Antigravity]
+summary: "공식 Orca에 칸 정리, 상태 불빛, 질문 띠, 질문 이동을 더한 Windows·macOS용 앱입니다."
+tags: [Orca, Windows, macOS, Claude Code, Codex, Antigravity]
 created: "2026.12.25.(금) 오후 5:37"
-updated: "2026.12.25.(금) 오후 5:58"
-version: "zoom.25"
+updated: "2026.12.26.(토) 오전 12:33"
+version: "zoom.27"
 ---
 
 <callout>
@@ -23,44 +23,80 @@ version: "zoom.25"
 
 **3줄 요약**
 
-- Orca+는 공식 Orca에 내 기능 12가지를 더한 macOS 앱입니다.
+- Orca+는 공식 Orca에 12가지 기능을 더한 앱입니다. **[Windows용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.27/Orca%2B-1.4.322-windows.exe)** · **[맥용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.27/Orca%2B-1.4.322.dmg)**
 - 색으로 AI의 상태와 도구를 구분하고, 단축키로 칸과 질문 사이를 이동합니다.
 - 모든 변경은 Issue와 PR로 남깁니다. 현황판은 [#37](https://github.com/VIsion-Hub-KR/orca-plus/issues/37)입니다.
 </callout>
 
+## 내려받기
+
+<a href="https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.27/Orca%2B-1.4.322-windows.exe"><img src="https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/button-windows.png" width="300" alt="Windows용 받기"></a> <a href="https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.27/Orca%2B-1.4.322.dmg"><img src="https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/button-mac.png" width="300" alt="맥용 받기"></a>
+
+| 내 컴퓨터 | 받을 파일 | 필요한 것 |
+|---|---|---|
+| Windows | [Orca+-1.4.322-windows.exe](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.27/Orca%2B-1.4.322-windows.exe) | 64비트 Windows |
+| 맥 | [Orca+-1.4.322.dmg](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.27/Orca%2B-1.4.322.dmg) | Apple 칩(M1 이상), macOS 13.4 이상 |
+
+공식 Orca를 쓰고 있었다면 먼저 닫으세요. 쓰던 대화와 로그인은 그대로 이어집니다.
+
+### Windows에 설치하기
+
+1. 받은 파일을 두 번 누릅니다.
+2. 파란 경고가 나오면 **추가 정보**를 누릅니다. 개인이 만든 앱이라 인증서가 없어서 나옵니다.
+3. 앱 이름이 `Orca+-1.4.322-windows.exe`인지 보고 **실행**을 누릅니다.
+4. **설치**를 누르고, 끝나면 **마침**을 누릅니다. 처음 열 때는 조금 걸립니다.
+
+![추가 정보를 누른 뒤 앱 이름을 보고 실행을 누릅니다](https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/warning.png)
+
+**실행** 단추가 없으면 설치하지 마세요. Windows의 스마트 앱 컨트롤이 켜져 있어서 그렇습니다. 보안 기능을 끄는 것은 권하지 않습니다. 회사 컴퓨터라면 담당자에게 먼저 물어보세요.
+
+### 맥에 설치하기
+
+1. 받은 파일을 열고 Orca+를 응용 프로그램 폴더로 옮깁니다.
+2. Orca+를 엽니다. 확인할 수 없는 앱이라는 경고가 나오면 닫습니다.
+3. **시스템 설정 → 개인정보 보호 및 보안**에서 아래로 내려가 **그래도 열기**를 누릅니다.
+
+만든 사람의 맥이 아닌 다른 맥에서의 첫 설치는 아직 시험하지 않았습니다. 막히면 [Issue](https://github.com/VIsion-Hub-KR/orca-plus/issues/new/choose)로 알려 주세요.
+
+### 새 판으로 바꾸기
+
+Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파일을 받아 다시 설치합니다.
+
 ## 한눈에 보는 기능
+
+![Windows의 Orca+. 질문 띠가 주황, 초록, 파랑으로 보입니다](https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-75/windows.png)
 
 ![Claude Code, Codex, 안티그래비티 칸의 질문 띠와 이동 버튼](https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-32/three.jpg)
 
 | 기능 | 하는 일 | 쓰는 법 | 판 | Issue | PR |
 |---|---|---|---|---|---|
-| **탭 그룹 너비 맞추기** | 좌우 칸을 모두 같은 너비로 | ⌘⌥I | 이전 도구 | [#1](https://github.com/VIsion-Hub-KR/orca-plus/issues/1) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#39](https://github.com/VIsion-Hub-KR/orca-plus/pull/39) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
-| **탭 그룹 높이 맞추기** | 위아래 칸을 모두 같은 높이로 | ⌘⌥O | 이전 도구 | [#2](https://github.com/VIsion-Hub-KR/orca-plus/issues/2) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#40](https://github.com/VIsion-Hub-KR/orca-plus/pull/40) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
-| **옆 칸으로 넘어가기** | 누를 때마다 다음 칸, 마지막 다음은 첫 칸 | Option+Tab · Option+Shift+Tab | zoom.8 | [#9](https://github.com/VIsion-Hub-KR/orca-plus/issues/9) | [#47](https://github.com/VIsion-Hub-KR/orca-plus/pull/47) |
-| **모든 터미널 확대·축소** | 가려진 탭과 다른 창까지 한 번에 같은 크기로 | ⌘⌥+ · ⌘⌥− · ⌘⌥0 | zoom.6 | [#3](https://github.com/VIsion-Hub-KR/orca-plus/issues/3) [#4](https://github.com/VIsion-Hub-KR/orca-plus/issues/4) [#5](https://github.com/VIsion-Hub-KR/orca-plus/issues/5) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#41](https://github.com/VIsion-Hub-KR/orca-plus/pull/41) [#42](https://github.com/VIsion-Hub-KR/orca-plus/pull/42) [#43](https://github.com/VIsion-Hub-KR/orca-plus/pull/43) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
+| **탭 그룹 너비 맞추기** | 좌우 칸을 모두 같은 너비로 | Ctrl+Alt+I<br>맥 ⌘⌥I | 이전 도구 | [#1](https://github.com/VIsion-Hub-KR/orca-plus/issues/1) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#39](https://github.com/VIsion-Hub-KR/orca-plus/pull/39) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
+| **탭 그룹 높이 맞추기** | 위아래 칸을 모두 같은 높이로 | Ctrl+Alt+O<br>맥 ⌘⌥O | 이전 도구 | [#2](https://github.com/VIsion-Hub-KR/orca-plus/issues/2) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#40](https://github.com/VIsion-Hub-KR/orca-plus/pull/40) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
+| **옆 칸으로 넘어가기** | 누를 때마다 다음 칸, 마지막 다음은 첫 칸 | Alt+\` · Alt+Shift+\`<br>맥 Option+Tab · Option+Shift+Tab | zoom.8 | [#9](https://github.com/VIsion-Hub-KR/orca-plus/issues/9) | [#47](https://github.com/VIsion-Hub-KR/orca-plus/pull/47) |
+| **모든 터미널 확대·축소** | 가려진 탭과 다른 창까지 한 번에 같은 크기로 | Ctrl+Alt+= · − · 0<br>맥 ⌘⌥+ · − · 0 | zoom.6 | [#3](https://github.com/VIsion-Hub-KR/orca-plus/issues/3) [#4](https://github.com/VIsion-Hub-KR/orca-plus/issues/4) [#5](https://github.com/VIsion-Hub-KR/orca-plus/issues/5) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#41](https://github.com/VIsion-Hub-KR/orca-plus/pull/41) [#42](https://github.com/VIsion-Hub-KR/orca-plus/pull/42) [#43](https://github.com/VIsion-Hub-KR/orca-plus/pull/43) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
 | **파란 불빛 = 작업 중** | AI가 일하는 칸과 탭을 파란색으로. 하위 에이전트가 일하는 동안에도 유지 | 자동. ESC로 멈추면 꺼짐 | zoom.11 | [#16](https://github.com/VIsion-Hub-KR/orca-plus/issues/16) [#17](https://github.com/VIsion-Hub-KR/orca-plus/issues/17) [#22](https://github.com/VIsion-Hub-KR/orca-plus/issues/22) [#24](https://github.com/VIsion-Hub-KR/orca-plus/issues/24) | [#52](https://github.com/VIsion-Hub-KR/orca-plus/pull/52) [#53](https://github.com/VIsion-Hub-KR/orca-plus/pull/53) [#58](https://github.com/VIsion-Hub-KR/orca-plus/pull/58) [#60](https://github.com/VIsion-Hub-KR/orca-plus/pull/60) |
 | **금빛 = 끝남** | 작업이 끝난 칸과 탭을 금빛으로 | 자동. 클릭하거나 입력하면 꺼짐 | zoom.9 | [#14](https://github.com/VIsion-Hub-KR/orca-plus/issues/14) | [#51](https://github.com/VIsion-Hub-KR/orca-plus/pull/51) |
 | **내 질문을 위에 고정** | 맨 아래까지 내려도 마지막 질문을 자르지 않고 표시 | 자동 | zoom.12 | [#18](https://github.com/VIsion-Hub-KR/orca-plus/issues/18) [#19](https://github.com/VIsion-Hub-KR/orca-plus/issues/19) [#20](https://github.com/VIsion-Hub-KR/orca-plus/issues/20) [#21](https://github.com/VIsion-Hub-KR/orca-plus/issues/21) [#23](https://github.com/VIsion-Hub-KR/orca-plus/issues/23) [#27](https://github.com/VIsion-Hub-KR/orca-plus/issues/27) | [#54](https://github.com/VIsion-Hub-KR/orca-plus/pull/54) [#55](https://github.com/VIsion-Hub-KR/orca-plus/pull/55) [#56](https://github.com/VIsion-Hub-KR/orca-plus/pull/56) [#57](https://github.com/VIsion-Hub-KR/orca-plus/pull/57) [#59](https://github.com/VIsion-Hub-KR/orca-plus/pull/59) [#63](https://github.com/VIsion-Hub-KR/orca-plus/pull/63) |
 | **도구마다 다른 색** | Claude Code 주황, Codex 초록, 안티그래비티 파랑 | 자동 | zoom.24 | [#32](https://github.com/VIsion-Hub-KR/orca-plus/issues/32) | [#68](https://github.com/VIsion-Hub-KR/orca-plus/pull/68) |
 | **배율에 맞는 질문 글자** | 답변을 줄이거나 키우면 질문도 같은 비율로 | 자동 | zoom.21 | [#29](https://github.com/VIsion-Hub-KR/orca-plus/issues/29) | [#65](https://github.com/VIsion-Hub-KR/orca-plus/pull/65) |
-| **위·아래 질문으로 이동** | 지금 답변의 질문, 그 앞뒤 질문, 맨 아래로 | ↑ ↓ 버튼 · Option+G · Option+B | zoom.23 | [#25](https://github.com/VIsion-Hub-KR/orca-plus/issues/25) [#26](https://github.com/VIsion-Hub-KR/orca-plus/issues/26) [#30](https://github.com/VIsion-Hub-KR/orca-plus/issues/30) [#31](https://github.com/VIsion-Hub-KR/orca-plus/issues/31) | [#61](https://github.com/VIsion-Hub-KR/orca-plus/pull/61) [#62](https://github.com/VIsion-Hub-KR/orca-plus/pull/62) [#66](https://github.com/VIsion-Hub-KR/orca-plus/pull/66) [#67](https://github.com/VIsion-Hub-KR/orca-plus/pull/67) |
-| **공식 Orca를 따라 자동으로 다시 만들기** | 새 버전에 기능을 얹고 시험한 뒤 교체 | 공식 Orca를 업데이트하고 Orca+를 종료 | zoom.6 | [#6](https://github.com/VIsion-Hub-KR/orca-plus/issues/6) [#10](https://github.com/VIsion-Hub-KR/orca-plus/issues/10) [#13](https://github.com/VIsion-Hub-KR/orca-plus/issues/13) [#28](https://github.com/VIsion-Hub-KR/orca-plus/issues/28) | [#44](https://github.com/VIsion-Hub-KR/orca-plus/pull/44) [#48](https://github.com/VIsion-Hub-KR/orca-plus/pull/48) [#50](https://github.com/VIsion-Hub-KR/orca-plus/pull/50) [#64](https://github.com/VIsion-Hub-KR/orca-plus/pull/64) |
+| **위·아래 질문으로 이동** | 지금 답변의 질문, 그 앞뒤 질문, 맨 아래로 | ↑ ↓ 버튼 · Alt+G · Alt+B<br>맥 Option+G · Option+B | zoom.23 | [#25](https://github.com/VIsion-Hub-KR/orca-plus/issues/25) [#26](https://github.com/VIsion-Hub-KR/orca-plus/issues/26) [#30](https://github.com/VIsion-Hub-KR/orca-plus/issues/30) [#31](https://github.com/VIsion-Hub-KR/orca-plus/issues/31) | [#61](https://github.com/VIsion-Hub-KR/orca-plus/pull/61) [#62](https://github.com/VIsion-Hub-KR/orca-plus/pull/62) [#66](https://github.com/VIsion-Hub-KR/orca-plus/pull/66) [#67](https://github.com/VIsion-Hub-KR/orca-plus/pull/67) |
+| **공식 Orca를 따라 자동으로 다시 만들기** | 새 버전에 기능을 얹고 시험한 뒤 교체 | 맥에서 직접 빌드할 때만 | zoom.6 | [#6](https://github.com/VIsion-Hub-KR/orca-plus/issues/6) [#10](https://github.com/VIsion-Hub-KR/orca-plus/issues/10) [#13](https://github.com/VIsion-Hub-KR/orca-plus/issues/13) [#28](https://github.com/VIsion-Hub-KR/orca-plus/issues/28) | [#44](https://github.com/VIsion-Hub-KR/orca-plus/pull/44) [#48](https://github.com/VIsion-Hub-KR/orca-plus/pull/48) [#50](https://github.com/VIsion-Hub-KR/orca-plus/pull/50) [#64](https://github.com/VIsion-Hub-KR/orca-plus/pull/64) |
 | **Orca+ 안의 AI가 화면 제어** | 같은 앱에서 온 요청만 허용 | `orca computer` | zoom.8 | [#11](https://github.com/VIsion-Hub-KR/orca-plus/issues/11) | [#49](https://github.com/VIsion-Hub-KR/orca-plus/pull/49) |
 
 "판"은 그 기능을 제대로 쓸 수 있게 된 첫 버전입니다. 그 뒤에 고친 내용은 옆의 Issue와 PR에 있습니다.
 
 ## 단축키
 
-| 키 | 동작 |
-|---|---|
-| ⌘⌥I | 좌우 탭 그룹을 같은 너비로 |
-| ⌘⌥O | 위아래 탭 그룹을 같은 높이로 |
-| ⌘⌥+ · ⌘⌥− · ⌘⌥0 | 모든 터미널 확대 · 축소 · 100% |
-| Option+Tab · Option+Shift+Tab | 다음 칸 · 이전 칸 |
-| Option+G | 위 질문으로 이동 |
-| Option+B | 아래 질문으로 이동. 더 없으면 맨 아래로 이동 |
+| 동작 | Windows | 맥 |
+|---|---|---|
+| 좌우 칸을 같은 너비로 | Ctrl+Alt+I | ⌘⌥I |
+| 위아래 칸을 같은 높이로 | Ctrl+Alt+O | ⌘⌥O |
+| 모든 터미널 확대 · 축소 · 100% | Ctrl+Alt+= · Ctrl+Alt+- · Ctrl+Alt+0 | ⌘⌥+ · ⌘⌥− · ⌘⌥0 |
+| 다음 칸 · 이전 칸 | Alt+\` · Alt+Shift+\` | Option+Tab · Option+Shift+Tab |
+| 위 질문으로 이동 | Alt+G | Option+G |
+| 아래 질문으로 이동. 더 없으면 맨 아래로 | Alt+B | Option+B |
 
-Option+G와 Option+B는 AI 칸에서만 듣습니다. 모든 단축키는 한글을 조합하는 중에도 듣습니다.
+질문 이동 단축키는 AI 칸에서만 듣습니다. \`는 숫자 1 왼쪽 키입니다.
 
 ## 색이 뜻하는 것
 
@@ -78,7 +114,9 @@ Option+G와 Option+B는 AI 칸에서만 듣습니다. 모든 단축키는 한글
 
 ![맨 아래에서 위 질문으로, 다시 아래로 이동하는 다섯 단계](https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-30/move.jpg)
 
-## 업데이트되는 순서
+## 직접 빌드한 앱이 업데이트되는 순서
+
+설치 파일로 설치한 앱에는 해당하지 않습니다. 맥에서 직접 빌드하고 `updater.py`를 등록한 경우입니다.
 
 ![공식 Orca 업데이트 뒤 빌드, 시험, 종료 대기, 교체](https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-6/update.png)
 
@@ -88,17 +126,20 @@ Option+G와 Option+B는 AI 칸에서만 듣습니다. 모든 단축키는 한글
 4. Orca+를 종료하면 새 판으로 교체합니다. 앱을 강제로 종료하지 않습니다.
 5. 10초쯤 기다렸다가 Orca+를 다시 엽니다. 이전 판은 하나 보관합니다.
 
-버전은 `1.4.321-local.zoom.25`처럼 적습니다. 앞은 공식 Orca의 버전, 뒤는 Orca+의 판입니다.
+버전은 `1.4.322-local.zoom.27`처럼 적습니다. 앞은 공식 Orca의 버전, 뒤는 Orca+의 판입니다.
 
 ## 저장소에 있는 것
 
-설치 파일은 배포하지 않습니다. 패치와 시험, 빌드 도구만 있습니다.
+패치와 시험, 빌드 도구가 있습니다. 설치 파일은 [Releases](https://github.com/VIsion-Hub-KR/orca-plus/releases)에 있습니다.
 
 | 위치 | 내용 |
 |---|---|
-| `kit/Orca-All-Zoom-1.4.316.patch` | 칸 배치, 칸 이동, 전체 배율 |
+| `kit/layout-zoom.patch` | 칸 배치, 칸 이동, 전체 배율 |
 | `kit/finished-glow.patch` | 파란 불빛과 금빛 |
-| `kit/question-text.patch` | 질문 띠, 원 버튼, 질문 이동 단축키 |
+| `kit/question-*.patch` | 질문 띠, 원 버튼, 질문 이동. 좁은 칸과 일반 화면 |
+| `kit/windows-*.patch` | Windows 단축키와 알림 이름 |
+| `kit/own-updates.patch` | 공식 업데이트가 Orca+를 덮어쓰지 않게 함 |
+| `kit/pack-win.mjs` | Windows 설치 파일 만들기 |
 | `kit/plus-control.patch` | Orca+ 안의 화면 제어 |
 | `kit/*.cjs` | 자동 시험 6종과 앱 포장 설정 |
 | `kit/sign.sh` | 모든 판을 같은 인증서로 서명 |
@@ -114,12 +155,12 @@ Option+G와 Option+B는 AI 칸에서만 듣습니다. 모든 단축키는 한글
 
 > 만든 사람의 Mac(Apple Silicon)에서만 확인했습니다. 다른 Mac에서의 첫 설치는 시험하지 않았습니다.
 
-필요한 것은 공식 Orca 1.4.321, Xcode, Node.js, pnpm, Bun, Rust와 15GB 이상의 빈 공간입니다.
+필요한 것은 공식 Orca 1.4.322, Xcode, Node.js, pnpm, Bun, Rust와 15GB 이상의 빈 공간입니다.
 
 ```bash
 git clone https://github.com/VIsion-Hub-KR/orca-plus.git
 mkdir orca-plus-build && cd orca-plus-build
-bash ../orca-plus/kit/build.sh 1.4.321 "$(cd ../orca-plus/kit && pwd)"
+bash ../orca-plus/kit/build.sh 1.4.322 "$(cd ../orca-plus/kit && pwd)"
 ```
 
 빌드하기 전에 인증서를 한 번 만들어 두면, 다음 판을 만들어도 macOS가 같은 앱으로 봅니다. 만들지 않으면 임시 서명을 합니다.
@@ -142,7 +183,6 @@ bash ../orca-plus/kit/sign.sh setup
 ## 남은 일
 
 - [#34](https://github.com/VIsion-Hub-KR/orca-plus/issues/34) 새 판으로 바꿀 때마다 폴더 접근과 키체인 허용을 다시 묻습니다. zoom.25부터 같은 인증서로 서명합니다. 그다음 판에서 다시 묻지 않는지 확인하고 닫습니다.
-- [#35](https://github.com/VIsion-Hub-KR/orca-plus/issues/35) 개발 중인 공식 소스에는 화면 제어 패치가 맞지 않습니다
 - [#36](https://github.com/VIsion-Hub-KR/orca-plus/issues/36) 실제 안티그래비티와 Codex 칸에서 이동 버튼과 단축키 눌러 보기
 
 ## 모든 변경 기록
@@ -185,8 +225,16 @@ bash ../orca-plus/kit/sign.sh setup
 | 2026-12-25 | zoom.24 | 도구마다 다른 색으로 질문 띠 구분하기 | 기능 | [#32](https://github.com/VIsion-Hub-KR/orca-plus/issues/32) | [#68](https://github.com/VIsion-Hub-KR/orca-plus/pull/68) |
 | 2026-12-25 | zoom.25 | 모든 판을 같은 인증서로 서명 | 버그 | [#34](https://github.com/VIsion-Hub-KR/orca-plus/issues/34) | [#74](https://github.com/VIsion-Hub-KR/orca-plus/pull/74) |
 | 2026-12-25 | 저장소 | README와 Issue·PR 양식 만들기 | 문서 | [#33](https://github.com/VIsion-Hub-KR/orca-plus/issues/33) | 코드 변경 없음 |
+| 2026-12-25 | 1.4.322 · zoom.27 | Windows에서도 Orca+ 쓰기 | 기능 | [#75](https://github.com/VIsion-Hub-KR/orca-plus/issues/75) | [#82](https://github.com/VIsion-Hub-KR/orca-plus/pull/82) |
+| 2026-12-25 | 1.4.322 · zoom.27 | 공식 Orca 1.4.322에 맞춰 다시 만들기 | 호환성 | [#76](https://github.com/VIsion-Hub-KR/orca-plus/issues/76) | [#82](https://github.com/VIsion-Hub-KR/orca-plus/pull/82) |
+| 2026-12-25 | 1.4.322 · zoom.27 | 개발 중인 공식 소스에는 화면 제어 패치가 맞지 않습니다 | 호환성 | [#35](https://github.com/VIsion-Hub-KR/orca-plus/issues/35) | [#82](https://github.com/VIsion-Hub-KR/orca-plus/pull/82) |
+| 2026-12-25 | 1.4.322 · zoom.27 | 공식 Orca의 업데이트가 Orca+를 덮어쓸 수 있습니다 | 버그 | [#77](https://github.com/VIsion-Hub-KR/orca-plus/issues/77) | [#82](https://github.com/VIsion-Hub-KR/orca-plus/pull/82) |
+| 2026-12-25 | 1.4.322 · zoom.27 | 칸을 좁히면 질문 띠에 옛 글자가 섞이거나 잘립니다 | 버그 | [#78](https://github.com/VIsion-Hub-KR/orca-plus/issues/78) | [#82](https://github.com/VIsion-Hub-KR/orca-plus/pull/82) |
+| 2026-12-25 | 1.4.322 · zoom.27 | Claude Code를 일반 화면으로 쓰면 질문 띠와 버튼이 나오지 않습니다 | 버그 | [#79](https://github.com/VIsion-Hub-KR/orca-plus/issues/79) | [#82](https://github.com/VIsion-Hub-KR/orca-plus/pull/82) |
+| 2026-12-25 | 1.4.322 · zoom.27 | 앱을 꺼 둔 사이에 끝난 칸이 다시 켜도 파란빛으로 남습니다 | 버그 | [#80](https://github.com/VIsion-Hub-KR/orca-plus/issues/80) | [#82](https://github.com/VIsion-Hub-KR/orca-plus/pull/82) |
+| 2026-12-26 | 1.4.322 · zoom.27 | 설치 파일 배포하기 (Windows · 맥) | 기능 | [#81](https://github.com/VIsion-Hub-KR/orca-plus/issues/81) | [#82](https://github.com/VIsion-Hub-KR/orca-plus/pull/82) |
 
-zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. zoom.12 뒤에 설치한 판은 zoom.20, 23, 24입니다.
+zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. zoom.12 뒤에 설치한 판은 zoom.20, 23, 24입니다. zoom.26은 배포하지 않고 zoom.27에 합쳤습니다.
 
 ## 라이선스와 관계
 
@@ -194,6 +242,14 @@ zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. 
 - Orca+는 Vision Hub가 따로 만든 비공식 변경판입니다. Lovecast Inc., Anthropic, OpenAI, Google과 관계가 없습니다.
 
 ## 작업로그
+
+<toggle>
+
+**zoom.27 · 2026.12.26.(토) · 내려받기와 Windows**
+
+- 맨 위에 내려받기와 설치 방법을 넣었습니다.
+- Windows 단축키와 이번 판의 변경을 적었습니다.
+</toggle>
 
 <toggle>
 

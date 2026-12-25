@@ -114,6 +114,10 @@ async function run(){
  await show(claude,E+'H'+E+'2J');await expect(claude,'blank for a moment',g=>!g.bar.length)
  await show(claude,frame([],claudeBox(cc),cr)+E+'5;3H출력');await delay(600);assert((await look(claude)).bar[0].scroll>=moved,'keeps the place')
 
+ // The questions' font comes with the app: a Mac without it installed draws the same letters.
+ const bundled=await js(`const f=[...document.fonts].find(f=>f.family.includes('Pretendard Variable'));const c=document.createElement('canvas').getContext('2d');const w=n=>{c.font='700 100px '+n;return c.measureText('질문 글자 Orca').width};return {status:f?.status,own:w("'Pretendard Variable'"),other:w("'Apple SD Gothic Neo'")}`)
+ assert.equal(bundled.status,'loaded','bundled font');assert(Math.abs(bundled.own-bundled.other)>1,'bundled font is used')
+
  // A question the agent broke inside a word is broken between words, in the proportional font.
  turn('codex','정리하자. 순위1등이면 조회 횟수가 많은 글로 선정하는거잖아. 필요하면 날짜 순서로 변경해.',2);status(codex,'codex','정리하자. 순위1등이면 조회 횟수가 많은 글로 선정하는거잖아. 필요하면 날짜 순서로 변경해.')
  await show(codex,frame([...answer(4),...codexAsk(['정리하자. 순위1등이면 조회 횟수가 많은 글로 선정하는거잖','아. 필요하면 날짜 순서로 변경해.'],xc),''],codexBox(xc),xr))
@@ -154,7 +158,23 @@ async function run(){
   await press(claude,'down');await expect(claude,'down to the bottom',g=>g.bar[0]?.text===whole2&&g.gaps===1)
   assert(await js(`const b=window.__paneManagers.get('${claude.split(':')[0]}').getPanes().find(p=>p.leafId==='${claude.split(':')[1]}').terminal.buffer.active;return b.viewportY===b.baseY`),'at the very bottom')}
  await scroll(1e6);await show(claude,'\r\n$ ls\r\n'.repeat(cr));await expect(claude,'nothing in a shell',g=>!g.rows.length&&!g.bar.length)
- await left(claude);status(claude,'claude','')
+ await left(claude)
+ // Claude Code without its full screen writes down an ordinary terminal, too: the same band, buttons and jumps.
+ {const typed='첫 요청입니다. 화면 폭에 맞춰 끊긴 글도 한 문장으로 보여야 합니다',next='다음 요청입니다',ruled=['─'.repeat(cc),'❯\xa0','─'.repeat(cc),'  ⏸ manual mode on']
+  turn('claude',typed,2);turn('claude',next,2);status(claude,'claude',next)
+  const old=[...answer(2),...claudeAsk([typed.slice(0,20),typed.slice(20)],cc),'',...answer(cr+10),...claudeAsk([next],cc),'',...answer(cr+10)]
+  await show(claude,E+'H'+E+'2J'+E+'3J'+[...old,...ruled].join('\r\n'))
+  {const g=await expect(claude,'ordinary Claude at the bottom',g=>g.bar[0]?.text===next&&!g.rows.length);assert.equal(g.bar[0].bg,'rgb(154, 69, 22)');assert.equal(g.gaps,1)}
+  await shot('question-claude-ordinary')
+  await scroll(8);await expect(claude,'ordinary Claude part being read',g=>g.bar[0]?.text===typed&&!g.rows.length)
+  await scroll(0);await expect(claude,'ordinary Claude question in the text',g=>g.rows[0]?.text.replace(/\n/g,' ')===typed&&!g.bar.length)
+  await scroll(1e6);await expect(claude,'ordinary Claude back at the bottom',g=>g.bar[0]?.text===next)
+  await press(claude);await expect(claude,'ordinary Claude up',g=>isAt(g,next));await press(claude);await expect(claude,'ordinary Claude up again',g=>isAt(g,typed))
+  await press(claude,'down');await expect(claude,'ordinary Claude down',g=>isAt(g,next));await press(claude,'down');await expect(claude,'ordinary Claude to the bottom',g=>g.bar[0]?.text===next&&g.gaps===1)
+  // A choice in place of the input box keeps the question; the shell after the agent has none of it.
+  await show(claude,E+'3A\r'+E+'J'+['─'.repeat(cc),' Do you want to proceed?',' ❯ 1. Yes','   2. No'].join('\r\n'));await delay(600);assert.equal((await look(claude)).bar[0]?.text,next,'during a choice')
+  await show(claude,E+'3A\r'+E+'J'+'❯ ls\r\nsample\r\n❯ ');await expect(claude,'ended ordinary Claude',g=>!g.rows.length&&!g.bar.length);assert(!(await button(claude)),'no button after it ended')}
+ status(claude,'claude','')
 
  // 4. Another full-screen program or the shell gets nothing.
  await show(claude,E+'?1049h'+E+'H'+E+'2J'+'~\r\n~\r\n"file" 12L');await show(codex,E+'?1049l')
@@ -236,7 +256,7 @@ termios.tcsetattr(0,termios.TCSADRAIN,old); os.write(1,b'\\x1b[?1003l\\x1b[?1006
   if(to!==8)await shot('question-zoom-'+(to??16))}
  for(const k of [claude,codex]){assert.deepEqual(await stop(k),sizes[k])}
  assert(!w.isVisible())
- console.log('TEST_PASS',JSON.stringify({panes:2,enlarged:true,whole:true,colours:true,mouse:true,follows:true,longScrolls:true,ownPin:true,selection:true,words:true,antigravity:true,otherPrograms:true,button:true,zoom:true,keys:true,sizeKept:true}))
+ console.log('TEST_PASS',JSON.stringify({panes:2,enlarged:true,whole:true,colours:true,mouse:true,follows:true,longScrolls:true,ownPin:true,selection:true,words:true,antigravity:true,ordinaryClaude:true,otherPrograms:true,button:true,zoom:true,keys:true,sizeKept:true}))
 }
 setTimeout(()=>app.exit(7),85000)
 run().then(()=>app.quit(),e=>{console.error('TEST_FAIL',e);app.quit()})
