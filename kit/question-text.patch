@@ -1,6 +1,105 @@
+diff --git a/src/renderer/src/attention/pane-question-antigravity.ts b/src/renderer/src/attention/pane-question-antigravity.ts
+new file mode 100644
+index 00000000..000e2596
+--- /dev/null
++++ b/src/renderer/src/attention/pane-question-antigravity.ts
+@@ -0,0 +1,93 @@
++/** Orca+: finds the user's own questions in an Antigravity CLI terminal. It writes down an ordinary
++ *  scrolling terminal, a question as bold blue text after "> " with no band, and its input box as an
++ *  unbold ">" between two rules. */
++import type { IBuffer, IBufferCell, IBufferLine, Terminal } from '@xterm/xterm'
++import type { Block, Screen } from './pane-question-screen'
++
++const BLUE = 4
++/** How far above the view the question of the part being read is looked for. */
++const REACH = 5_000
++
++const isQuestionCell = (cell: IBufferCell | undefined): boolean =>
++  Boolean(cell?.isBold() && cell.isFgPalette() && cell.getFgColor() === BLUE)
++
++function startsQuestion(line: IBufferLine | undefined): boolean {
++  const first = line?.getCell(0)
++  return first?.getChars() === '>' && isQuestionCell(first)
++}
++
++function continuesQuestion(line: IBufferLine | undefined): boolean {
++  const text = line?.translateToString(true) ?? ''
++  const indent = text.length - text.trimStart().length
++  return indent >= 2 && indent < text.length && isQuestionCell(line?.getCell(indent))
++}
++
++const cells = (text: string): number =>
++  [...text].reduce((sum, char) => sum + ((char.codePointAt(0) ?? 0) > 0x10ff ? 2 : 1), 0)
++
++/** The rows of the question that starts at `y`, and its text with the agent's own line breaks taken out. */
++function readQuestion(
++  buffer: IBuffer,
++  y: number,
++  cols: number
++): { texts: string[]; whole: string } {
++  const texts: string[] = []
++  do {
++    texts.push(
++      buffer
++        .getLine(y + texts.length)
++        ?.translateToString(true)
++        .slice(2)
++        .trimEnd() ?? ''
++    )
++  } while (continuesQuestion(buffer.getLine(y + texts.length)))
++  const whole = texts.reduce((text, row, index) => {
++    const next = 1 + cells(row.trimStart().split(' ', 1)[0])
++    // A row that had space left for the next word was ended by the user.
++    return `${text}${2 + cells(texts[index - 1]) + next > cols - 3 ? ' ' : '\n'}${row}`
++  })
++  return { texts, whole }
++}
++
++export function readAntigravityScreen(terminal: Terminal): Screen {
++  const { cols, rows } = terminal
++  const buffer = terminal.buffer.active
++  const from = buffer.viewportY
++  const textAt = (y: number): string => buffer.getLine(y)?.translateToString(true).trim() ?? ''
++  const blocks: Block[] = []
++  for (let y = from; y < from + rows; y += 1) {
++    if (!startsQuestion(buffer.getLine(y))) {
++      continue
++    }
++    const { texts, whole } = readQuestion(buffer, y, cols)
++    const end = Math.min(y + texts.length, from + rows)
++    // The rule above belongs to the question, so the band may take its row.
++    const top = y > from && /^─+$/.test(textAt(y - 1)) ? y - 1 : y
++    blocks.push({
++      top: top - from,
++      end: end - from,
++      mark: '>',
++      texts,
++      whole,
++      plain: end === y + texts.length,
++      roomAbove: top > from && !textAt(top - 1),
++      roomBelow: end < from + rows && !textAt(end)
++    })
++    y = end - 1
++  }
++  let last: string | undefined
++  for (let y = from - 1; blocks.length === 0 && y >= Math.max(0, from - REACH); y -= 1) {
++    if (startsQuestion(buffer.getLine(y))) {
++      last = readQuestion(buffer, y, cols).whole
++      break
++    }
++  }
++  // The box is always at the end of the output, also while the view is scrolled up.
++  const composer = Array.from({ length: rows }, (_, y) => buffer.baseY + y).some(
++    (y) =>
++      buffer.getLine(y)?.getCell(0)?.getChars() === '>' &&
++      !startsQuestion(buffer.getLine(y)) &&
++      /^─+$/.test(textAt(y - 1))
++  )
++  return { blocks, composer, last }
++}
 diff --git a/src/renderer/src/attention/pane-question-history.ts b/src/renderer/src/attention/pane-question-history.ts
 new file mode 100644
-index 00000000..20482afd
+index 00000000..2ab3d2e8
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-history.ts
 @@ -0,0 +1,193 @@
@@ -107,8 +206,8 @@ index 00000000..20482afd
 +}
 +
 +function historyOf(row: AgentStatusEntry): History | null {
-+  // A pane on another host keeps its transcript there.
-+  if (!row.providerSession || row.connectionId) {
++  // A pane on another host keeps its transcript there; Antigravity's is not readable, but its screen has it all.
++  if (!row.providerSession || row.connectionId || row.agentType === 'antigravity') {
 +    return null
 +  }
 +  const key = `${row.agentType}:${row.providerSession.id}`
@@ -199,29 +298,32 @@ index 00000000..20482afd
 +}
 diff --git a/src/renderer/src/attention/pane-question-screen.ts b/src/renderer/src/attention/pane-question-screen.ts
 new file mode 100644
-index 00000000..ee018e66
+index 00000000..546c73be
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-screen.ts
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,93 @@
 +/** Orca+: finds the user's own questions on a Claude Code or Codex screen. */
 +import type { IBufferCell, Terminal } from '@xterm/xterm'
 +
-+export type Colors = { background: string; color: string }
 +/** Rows `top` to `end` share the question's band; `texts` are its lines without the empty band rows around them. */
 +export type Block = {
 +  top: number
 +  end: number
 +  mark: string
 +  texts: string[]
-+  colors: Colors
++  /** The question as it was typed, where the screen itself tells. */
++  whole?: string
 +  /** False while a selection or hover recolours part of it: that block is left to the terminal. */
 +  plain: boolean
 +  roomAbove: boolean
 +  roomBelow: boolean
 +}
-+export type Screen = { blocks: Block[]; composer: boolean }
-+const rgb = (value: number): string =>
-+  `rgb(${(value >> 16) & 255} ${(value >> 8) & 255} ${value & 255})`
++export type Screen = {
++  blocks: Block[]
++  composer: boolean
++  /** The nearest question above the view, for an agent whose output scrolls in the terminal itself. */
++  last?: string
++}
 +
 +/** Whether one background runs from the left edge to the right one; agents may leave the last cells out. */
 +function isPlainBand(cells: (x: number) => IBufferCell | undefined, cols: number): boolean {
@@ -257,12 +359,11 @@ index 00000000..ee018e66
 +      text: line?.translateToString(true) ?? ''
 +    }
 +  })
-+  const foreground = terminal.options.theme?.foreground ?? '#fff'
 +  const isMark = (y: number): boolean => lines[y].mark === '❯' || lines[y].mark === '›'
 +  const isEmpty = (y: number): boolean => lines[y]?.band === null && !lines[y].text.trim()
 +  const blocks: Block[] = []
 +  for (let y = 0; y < rows; y += 1) {
-+    const { mark, dim, band, cells } = lines[y]
++    const { mark, dim, band } = lines[y]
 +    if (!isMark(y) || band === null || (mark === '›' && !dim)) {
 +      continue
 +    }
@@ -278,16 +379,11 @@ index 00000000..ee018e66
 +    while (texts.length > 1 && !texts.at(-1)) {
 +      texts.pop()
 +    }
-+    const letter = cells(2)
 +    blocks.push({
 +      top,
 +      end,
 +      mark,
 +      texts,
-+      colors: {
-+        background: rgb(band),
-+        color: letter?.isFgRGB() ? rgb(letter.getFgColor()) : foreground
-+      },
 +      plain: lines.slice(top, end).every((line) => isPlainBand(line.cells, cols)),
 +      roomAbove: isEmpty(top - 1),
 +      roomBelow: isEmpty(end)
@@ -301,20 +397,22 @@ index 00000000..ee018e66
 +}
 diff --git a/src/renderer/src/attention/pane-question-text.ts b/src/renderer/src/attention/pane-question-text.ts
 new file mode 100644
-index 00000000..b8a7eaae
+index 00000000..f8bfa8c0
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-text.ts
-@@ -0,0 +1,285 @@
-+/** Orca+: the user's own questions stand out in a Claude Code or Codex terminal.
-+ *  Both agents pin the question of the part being read, but cut it to one row, and drop it at the bottom, where
+@@ -0,0 +1,284 @@
++/** Orca+: the user's own questions stand out in a Claude Code, Codex or Antigravity terminal.
++ *  Claude Code and Codex pin the question of the part being read, but cut it to one row, and drop it at the bottom, where
 + *  the user spends most of the time. Here the whole question is drawn over the top rows in both cases.
++ *  Antigravity pins nothing; the question above the view is drawn there.
 + *  Every question on screen is redrawn over its own cells, bold and larger: a terminal grid has one font size. */
 +import type { Terminal } from '@xterm/xterm'
 +import { useAppStore } from '@/store/index'
 +import { forEachVisibleInternalPane } from '@/lib/pane-manager/pane-manager-registry'
 +import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
 +import { lastQuestion, typedQuestion, wholeQuestion } from './pane-question-history'
-+import { readScreen, type Block, type Colors, type Screen } from './pane-question-screen'
++import { readAntigravityScreen } from './pane-question-antigravity'
++import { readScreen, type Block, type Screen } from './pane-question-screen'
 +
 +/** The size of a question, kept a little above the terminal's own when that is zoomed past it. */
 +const questionSize = (base: number): number => Math.max(21, base + 3)
@@ -328,12 +426,13 @@ index 00000000..b8a7eaae
 +const GAP = 3
 +const LAYER_CLASS = 'orca-plus-question-layer'
 +const SCAN_MS = 250
-+const AGENTS = new Set(['claude', 'codex'])
++/** One band for every agent. */
++const COLORS = { background: '#123a63', color: '#fff' }
++const MARKS: Record<string, string> = { claude: '❯', codex: '›', antigravity: '>' }
 +
-+/** `whole` is the question as it was typed, when the transcript has it. */
-+type Shown = Block & { whole: string | null }
-+type Pinned = { text: string; mark: string; colors: Colors }
-+type Watched = { layer: HTMLElement; drawn: string; colors?: Colors }
++type Pinned = { text: string; mark: string }
++/** `read` is how far a long question was scrolled; it outlives redraws and a screen that is blank for a moment. */
++type Watched = { layer: HTMLElement; drawn: string; read?: { text: string; top: number } }
 +
 +const watched = new WeakMap<Terminal, Watched>()
 +let ruler: CanvasRenderingContext2D | null = null
@@ -350,7 +449,7 @@ index 00000000..b8a7eaae
 +  const row = useAppStore
 +    .getState()
 +    .agentStatusByPaneKey.get(`${tab}:${container.dataset.leafId ?? ''}`)
-+  return row?.agentType && AGENTS.has(row.agentType) ? row : null
++  return row?.agentType && row.agentType in MARKS ? row : null
 +}
 +
 +/** Width at a size of 1px. */
@@ -376,19 +475,16 @@ index 00000000..b8a7eaae
 +  return node
 +}
 +
-+/** What to show over the top rows: the agent's own one-row pin made whole, or the last question at the bottom. */
-+function readPinned(row: AgentStatusEntry, screen: Screen, known: Colors): Pinned | null {
++/** What to show over the top rows: the agent's own one-row pin made whole, or the question above the view. */
++function readPinned(row: AgentStatusEntry, screen: Screen): Pinned | null {
 +  // Asked on every pass, so a finished read or a new turn is noticed while the bar is not needed yet.
-+  const last = lastQuestion(row)
++  const last = screen.last ?? lastQuestion(row)
 +  const [first] = screen.blocks
-+  if (first?.top === 0 && first.end === 1) {
-+    const text = wholeQuestion(row, first.texts[0]) ?? first.texts[0]
-+    // Claude greys its own pin; the whole question reads in the terminal's text colour.
-+    return { text, mark: first.mark, colors: { ...first.colors, color: known.color } }
++  const mark = MARKS[row.agentType ?? '']
++  if (row.agentType !== 'antigravity' && first?.top === 0 && first.end === 1) {
++    return { text: wholeQuestion(row, first.texts[0]) ?? first.texts[0], mark }
 +  }
-+  return !first && screen.composer && last
-+    ? { text: last, mark: row.agentType === 'codex' ? '›' : '❯', colors: known }
-+    : null
++  return !first && screen.composer && last ? { text: last, mark } : null
 +}
 +
 +/** Lines of `text` broken between words, or null when a single word is wider than the row. */
@@ -412,8 +508,8 @@ index 00000000..b8a7eaae
 +  return lines
 +}
 +
-+function drawBlock(block: Shown, cell: Cell, base: number, family: string): HTMLElement {
-+  const { mark, colors } = block
++function drawBlock(block: Block, cell: Cell, base: number, family: string): HTMLElement {
++  const { mark } = block
 +  const top = block.top * cell.height - (block.roomAbove ? cell.height - GAP : 0)
 +  const end = block.end * cell.height + (block.roomBelow ? cell.height - GAP : 0)
 +  const room = cell.room
@@ -430,7 +526,7 @@ index 00000000..b8a7eaae
 +  const line = Math.min(size * LINE, (end - top) / texts.length)
 +  const squeeze = Math.min(1, room / (widest * size || 1))
 +  const node = element('orca-plus-question', '', {
-+    ...colors,
++    ...COLORS,
 +    position: 'absolute',
 +    left: '0',
 +    right: '0',
@@ -466,7 +562,7 @@ index 00000000..b8a7eaae
 +): HTMLElement {
 +  const size = questionSize(base)
 +  const bar = element('orca-plus-question-pinned', '', {
-+    ...pinned.colors,
++    ...COLORS,
 +    position: 'absolute',
 +    left: '0',
 +    right: '0',
@@ -507,25 +603,22 @@ index 00000000..b8a7eaae
 +  if (!screen) {
 +    return
 +  }
-+  // Both agents draw full screen; a shell, vim or an ended agent in the same pane is left alone.
-+  const row = terminal.buffer.active.type === 'alternate' ? paneAgent(container) : null
-+  const { blocks, composer } = row ? readScreen(terminal) : { blocks: [], composer: false }
-+  const { theme, fontFamily = 'monospace', fontSize = 14 } = terminal.options
-+  const foreground = theme?.foreground ?? '#fff'
-+  if (blocks.length > 0) {
-+    // An agent may dim its own pin at the top, so only a question in the text sets the letter colour.
-+    const color = blocks.find(({ top }) => top > 0)?.colors.color ?? entry.colors?.color
-+    entry.colors = { background: blocks[0].colors.background, color: color ?? foreground }
-+  }
-+  const family = `${FONT}, ${fontFamily}`
-+  const known = entry.colors ?? {
-+    background: `color-mix(in srgb, ${foreground} 16%, ${theme?.background ?? '#000'})`,
-+    color: foreground
-+  }
-+  const pinned = row && readPinned(row, { blocks, composer }, known)
-+  const shown = blocks
++  const agent = paneAgent(container)
++  const scrolls = agent?.agentType === 'antigravity'
++  // Antigravity writes down the ordinary screen, the others draw a full one; a shell, vim or an ended
++  // agent in the same pane is left alone.
++  const row = scrolls === (terminal.buffer.active.type === 'normal') ? agent : null
++  const read = scrolls ? readAntigravityScreen : readScreen
++  const seen: Screen = row ? read(terminal) : { blocks: [], composer: false }
++  const pinned = row && readPinned(row, seen)
++  const shown = seen.blocks
 +    .filter((block) => block.plain && !(pinned && block.top === 0) && !isSelected(terminal, block))
-+    .map((block) => ({ ...block, whole: row && typedQuestion(row, block.texts) }))
++    .map((block) => ({
++      ...block,
++      whole: block.whole ?? (row && typedQuestion(row, block.texts)) ?? undefined
++    }))
++  const { fontFamily = 'monospace', fontSize = 14 } = terminal.options
++  const family = `${FONT}, ${fontFamily}`
 +  // Cell size comes from the renderer's inline size, so an unchanged screen costs no layout.
 +  const drawn = JSON.stringify([
 +    shown,
@@ -559,11 +652,13 @@ index 00000000..b8a7eaae
 +    fontWeight: '700',
 +    letterSpacing: `${SPACING}em`
 +  })
-+  const old = entry.layer.querySelector<HTMLElement>('.orca-plus-question-pinned')
-+  const place = old?.lastElementChild?.textContent === pinned?.text ? (old?.scrollTop ?? 0) : 0
 +  entry.layer.replaceChildren(...shown.map((block) => drawBlock(block, cell, fontSize, family)))
 +  if (pinned) {
-+    addPinned(entry.layer, pinned, cell, fontSize, terminal.rows).scrollTop = place
++    const bar = addPinned(entry.layer, pinned, cell, fontSize, terminal.rows)
++    bar.scrollTop = entry.read?.text === pinned.text ? entry.read.top : 0
++    bar.addEventListener('scroll', () => {
++      entry.read = { text: pinned.text, top: bar.scrollTop }
++    })
 +  }
 +}
 +

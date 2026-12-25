@@ -69,7 +69,7 @@ async function run(){
  for(const [key,want,rows,top,lines] of [[claude,ask+'\nsrc/renderer/index.ts 도 같이 봐줘',cr,3,4],[codex,'12월 표지를 "겨울의 아침"\n보기 좋을 거 같아.',xr,3,6]]){
   const g=await expect(key,'questions enlarged',g=>text(g.rows)===want&&!g.bar.length)
   const cell=g.height/rows,b=g.rows[0]
-  assert.equal(b.size,21);assert.equal(b.weight,'700')
+  assert.equal(b.size,21);assert.equal(b.weight,'700');assert.equal(b.bg,'rgb(18, 58, 99)');assert.equal(b.color,'rgb(255, 255, 255)')
   assert(b.top>=top*cell&&b.top+b.height<=(top+lines)*cell,'only empty rows are used '+JSON.stringify([b,cell]))
   assert(b.above>=7&&Math.abs(b.above-b.below)<1.5,'even room '+JSON.stringify(b));assert(b.right<=1,'inside the pane')
  }
@@ -94,7 +94,7 @@ async function run(){
   assert(b.hidden<=0,'nothing cut '+JSON.stringify(b));assert(b.above>=12&&b.below>=12&&Math.abs(b.above-b.below)<1.5,'even room '+JSON.stringify(b));assert(b.right<=0)
  }
  await shot('question-pinned')
- assert.equal((await look(claude)).bar[0].bg,'rgb(18, 58, 99)')
+ for(const k of [claude,codex]){const b=(await look(k)).bar[0];assert.equal(b.bg,'rgb(18, 58, 99)');assert.equal(b.color,'rgb(255, 255, 255)')}
  assert(await js(`const r=${leafOf(claude)}.querySelector('.orca-plus-question-pinned').getBoundingClientRect();return !document.elementFromPoint(r.left+30,r.top+10).closest('.orca-plus-question-layer')`),'mouse passes through')
  // A new turn shows at once from the status row, then whole from the transcript, past many rows.
  status(claude,'claude','새 질문');await expect(claude,'follows a new question without output',g=>g.bar[0]?.text==='새 질문')
@@ -105,7 +105,8 @@ async function run(){
  const p=await js(`const r=${leafOf(claude)}.querySelector('.orca-plus-question-pinned').getBoundingClientRect();return {x:Math.round(r.left+60),y:Math.round(r.top+60)}`)
  await wc.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseWheel',...p,deltaX:0,deltaY:120})
  const moved=(await expect(claude,'scrolls',g=>g.bar[0]?.scroll>0)).bar[0].scroll
- await shot('question-long')
+ await delay(300);await shot('question-long')
+ await show(claude,E+'H'+E+'2J');await expect(claude,'blank for a moment',g=>!g.bar.length)
  await show(claude,frame([],claudeBox(cc),cr)+E+'5;3H출력');await delay(600);assert((await look(claude)).bar[0].scroll>=moved,'keeps the place')
 
  // A question the agent broke inside a word is broken between words, in the proportional font.
@@ -120,6 +121,21 @@ async function run(){
  {const g=await expect(claude,'own pin of Claude',g=>g.bar[0]?.text===full&&!g.rows.length);assert.notEqual(g.bar[0].color,'rgb(80, 80, 80)');assert(g.bar[0].hidden<=0)}
  await expect(codex,'own pin of Codex',g=>g.bar[0]?.text==='회의 안건에 추가할 내용을 만들어. 이걸 만들면서 누가 어떤 일정을 맡았는지 작성하는거야'&&!g.rows.length)
  await select(claude,0,1);await delay(400);assert.equal((await look(claude)).bar[0]?.text,full,'selected pin');await shot('question-ownpin');await select(claude,0,0)
+ // Antigravity scrolls in the terminal itself and pins nothing: the question above the view is shown.
+ const rule=`${E}90m${'─'.repeat(cc-3)}${RESET}`,agyAsk=l=>[rule,...l.map((x,i)=>`${E}34;1m${i?'  ':'> '}${x}${RESET}`),'']
+ const agyBox=[rule,`${E}94m>${RESET}`,rule,'? for shortcuts'],longRow='가'.repeat(Math.floor((cc-8)/2))
+ const left=key=>js(`window.__store.getState().removeAgentStatus('${key}')`)
+ await left(claude);status(claude,'antigravity','',false)
+ await show(claude,E+'?1049l'+E+'H'+E+'2J'+E+'3J'+[...agyAsk(['첫 질문입니다']),...answer(cr+10),...agyAsk([longRow,'이어지는 둘째 줄']),...answer(cr+10),...agyBox].join('\r\n'))
+ const whole2=longRow+' 이어지는 둘째 줄',scroll=to=>js(`const t=window.__paneManagers.get('${claude.split(':')[0]}').getPanes().find(p=>p.leafId==='${claude.split(':')[1]}').terminal;t.scrollToLine(${to});return t.buffer.active.baseY`)
+ {const g=await expect(claude,'Antigravity at the bottom',g=>g.bar[0]?.text===whole2&&!g.rows.length);assert.equal(g.bar[0].bg,'rgb(18, 58, 99)');assert(g.bar[0].hidden<=0)}
+ await shot('question-antigravity')
+ await scroll(0);{const g=await expect(claude,'Antigravity question in the text',g=>text(g.rows)==='첫 질문입니다'&&!g.bar.length);assert.equal(g.rows[0].size,21);assert.equal(g.rows[0].bg,'rgb(18, 58, 99)')}
+ await scroll(8);await expect(claude,'Antigravity part being read',g=>g.bar[0]?.text==='첫 질문입니다'&&!g.rows.length)
+ await scroll(cr+8);{const g=await expect(claude,'Antigravity two rows',g=>g.rows[0]?.text.replace(/\n/g,' ')===whole2&&!g.bar.length);assert(g.rows[0].right<=1)}
+ await scroll(1e6);await show(claude,'\r\n$ ls\r\n'.repeat(cr));await expect(claude,'nothing in a shell',g=>!g.rows.length&&!g.bar.length)
+ await left(claude);status(claude,'claude','')
+
  // 4. Another full-screen program or the shell gets nothing.
  await show(claude,E+'?1049h'+E+'H'+E+'2J'+'~\r\n~\r\n"file" 12L');await show(codex,E+'?1049l')
  for(const k of [claude,codex])await expect(k,'nothing outside the agent',g=>!g.rows.length&&!g.bar.length)
@@ -129,7 +145,7 @@ async function run(){
  status(codex,'codex','기록 없는 질문',false);await expect(codex,'status row only',g=>['기록 없는 질문'].includes(g.bar[0]?.text))
  for(const k of [claude,codex]){await type(k,'\x03');await delay(300);fs.rmSync(`${process.env.HOME}/size-${k.slice(-4)}`);assert.deepEqual(await size(k),sizes[k])}
  assert(!w.isVisible())
- console.log('TEST_PASS',JSON.stringify({panes:2,enlarged:true,whole:true,colours:true,mouse:true,follows:true,longScrolls:true,ownPin:true,selection:true,words:true,otherPrograms:true,sizeKept:true}))
+ console.log('TEST_PASS',JSON.stringify({panes:2,enlarged:true,whole:true,colours:true,mouse:true,follows:true,longScrolls:true,ownPin:true,selection:true,words:true,antigravity:true,otherPrograms:true,sizeKept:true}))
 }
 setTimeout(()=>app.exit(7),85000)
 run().then(()=>app.quit(),e=>{console.error('TEST_FAIL',e);app.quit()})
