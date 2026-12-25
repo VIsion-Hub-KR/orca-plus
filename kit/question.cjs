@@ -53,7 +53,9 @@ async function run(){
  const show=async(key,bytes)=>{const f=`${process.env.HOME}/frame-${n++}`;fs.writeFileSync(f,bytes);await type(key,f+'\r')}
  const look=key=>js(`const p=${leafOf(key)},s=p.querySelector('.xterm-screen'),r=s.getBoundingClientRect();
   const of=n=>{const b=n.getBoundingClientRect(),t=n.lastElementChild,c=getComputedStyle(t),k=t.getBoundingClientRect();return {text:t.textContent,size:parseFloat(c.fontSize),font:c.fontFamily,spacing:parseFloat(c.letterSpacing),line:parseFloat(c.lineHeight),weight:c.fontWeight,color:c.color,top:b.top-r.top,height:b.height,above:k.top-b.top,below:b.bottom-k.bottom,bg:getComputedStyle(n).backgroundColor,right:Math.round(k.right-r.right),hidden:n.scrollHeight-n.clientHeight,sideways:n.scrollWidth-n.clientWidth,scroll:n.scrollTop}}
-  return {rows:[...p.querySelectorAll('.orca-plus-question')].map(of),bar:[...p.querySelectorAll('.orca-plus-question-pinned')].map(of),height:r.height}`)
+  return {rows:[...p.querySelectorAll('.orca-plus-question')].map(of),bar:[...p.querySelectorAll('.orca-plus-question-pinned')].map(of),gaps:p.querySelectorAll('.orca-plus-question-gap').length,height:r.height}`)
+ // A band without the row cleared under it is the question itself, brought to the top; with it, a pin over the answer.
+ const isAt=(g,want)=>g.gaps===0&&g.bar.length+g.rows.length===1&&[...g.bar,...g.rows][0].text.replace(/\n/g,' ')===want.replace(/\n/g,' ')
  const expect=async(key,label,test)=>{let got;try{return await until(async()=>{got=await look(key);return test(got)&&got},label)}catch{throw Error(label+' '+JSON.stringify(got))}}
  const shot=async name=>{await delay(500);fs.writeFileSync(`${process.env.HOME}/../${name}.png`,(await wc.capturePage()).toPNG())}
  const [cr,cc]=sizes[claude],[xr,xc]=sizes[codex]
@@ -71,7 +73,7 @@ async function run(){
   const cell=g.height/rows,b=g.rows[0]
   assert.equal(b.size,21);assert.equal(b.weight,'700');assert.equal(b.bg,'rgb(18, 58, 99)');assert.equal(b.color,'rgb(255, 255, 255)')
   assert(b.top>=top*cell&&b.top+b.height<=(top+lines)*cell,'only empty rows are used '+JSON.stringify([b,cell]))
-  assert(b.above>=7&&Math.abs(b.above-b.below)<1.5,'even room '+JSON.stringify(b));assert(b.right<=1,'inside the pane')
+  assert(b.above>=5.5&&Math.abs(b.above-b.below)<1.5,'even room '+JSON.stringify(b));assert(b.right<=1,'inside the pane')
  }
  await shot('question')
  // Selecting other text leaves it drawn; selecting the question gives the terminal's own highlight.
@@ -93,6 +95,7 @@ async function run(){
   assert.equal(b.size,21);assert.equal(b.weight,'700');assert(Math.abs(b.top)<1);assert(wholeRows(g,rows)<=rows/2)
   assert(b.hidden<=0,'nothing cut '+JSON.stringify(b));assert(b.above>=12&&b.below>=12&&Math.abs(b.above-b.below)<1.5,'even room '+JSON.stringify(b));assert(b.right<=0)
  }
+ for(const k of [claude,codex]){const g=await js(`const p=${leafOf(k)},b=p.querySelector('.orca-plus-question-pinned').getBoundingClientRect(),e=p.querySelector('.orca-plus-question-gap'),r=e.getBoundingClientRect(),t=window.__paneManagers.get('${k.split(':')[0]}').getPanes().find(p=>p.leafId==='${k.split(':')[1]}').terminal;return {join:r.top-b.bottom,rows:r.height/(p.querySelector('.xterm-screen').getBoundingClientRect().height/t.rows),bg:getComputedStyle(e).backgroundColor}`);assert(Math.abs(g.join)<.5&&Math.abs(g.rows-1)<.02&&!/, 0\)$|transparent/.test(g.bg),'one empty row under the band '+JSON.stringify(g))}
  await shot('question-pinned')
  for(const k of [claude,codex]){const b=(await look(k)).bar[0];assert.equal(b.bg,'rgb(18, 58, 99)');assert.equal(b.color,'rgb(255, 255, 255)')}
  assert(await js(`const r=${leafOf(claude)}.querySelector('.orca-plus-question-pinned').getBoundingClientRect();return !document.elementFromPoint(r.left+30,r.top+10).closest('.orca-plus-question-layer')`),'mouse passes through')
@@ -137,15 +140,15 @@ async function run(){
  const button=key=>js(`const p=${leafOf(key)},b=p.querySelector('.orca-plus-question-jump');if(!b)return null;const s=p.querySelector('.xterm-screen').getBoundingClientRect(),r=b.getBoundingClientRect();return {x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2),mid:(r.top+r.height/2-s.top)/s.height,right:s.right-r.right,below:s.bottom-r.bottom,hit:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===b}`)
  const press=async key=>{const b=await until(()=>button(key),'button');assert(b.hit,'button on top');for(const type of ['mousePressed','mouseReleased'])await wc.debugger.sendCommand('Input.dispatchMouseEvent',{type,x:b.x,y:b.y,button:'left',clickCount:1})}
  await scroll(1e6);await expect(claude,'Antigravity back at the bottom',g=>g.bar[0]?.text===whole2)
- {const b=await until(()=>button(claude),'Antigravity button');assert(Math.abs(b.mid*cr-(cr-3.5))<.6&&b.right>0,'on the line above the input '+JSON.stringify(b))}
+ {const b=await until(()=>button(claude),'Antigravity button');assert(b.right>=0&&b.right<8&&b.mid*cr<cr-4&&b.mid*cr>cr-6.5,'right above the input '+JSON.stringify(b))}
  await shot('question-button-agy')
- await press(claude);await expect(claude,'button shows the question',g=>g.rows[0]?.text.replace(/\n/g,' ')===whole2&&!g.bar.length)
- await press(claude);await expect(claude,'button again shows the one before',g=>g.rows[0]?.text==='첫 질문입니다\n\n둘째 문단입니다'&&!g.bar.length)
+ await press(claude);await expect(claude,'button shows the question',g=>isAt(g,whole2))
+ await press(claude);await expect(claude,'button again shows the one before',g=>isAt(g,'첫 질문입니다\n\n둘째 문단입니다'))
  // The button stays where it was, so it can be pressed again without moving; another one leads back down.
- {const at=await button(claude);assert(Math.abs(at.mid*cr-(cr-3.5))<.6,'button keeps its place '+JSON.stringify(at));await press(claude);await delay(300);assert.equal((await look(claude)).rows[0]?.text,'첫 질문입니다\n\n둘째 문단입니다','stays at the first question')
+ {const at=await button(claude);assert(at.mid*cr<cr-4&&at.mid*cr>cr-6.5,'button keeps its place '+JSON.stringify(at));await press(claude);await delay(300);{const g=await look(claude);assert(isAt(g,'첫 질문입니다\n\n둘째 문단입니다'),'stays at the first question '+JSON.stringify(g))}
   const down=()=>js(`const r=${leafOf(claude)}.querySelector('.orca-plus-question-bottom')?.getBoundingClientRect();return r?{x:r.left+r.width/2,y:r.top+r.height/2,right:r.right}:null`),d=await down();assert(d&&d.right<at.x-10,'button back down')
   for(const type of ['mousePressed','mouseReleased'])await wc.debugger.sendCommand('Input.dispatchMouseEvent',{type,x:d.x,y:d.y,button:'left',clickCount:1})
-  await expect(claude,'back at the bottom',g=>g.bar[0]?.text===whole2);await until(async()=>!(await down()),'no way down at the bottom')}
+  await expect(claude,'back at the bottom',g=>g.bar[0]?.text===whole2&&g.gaps===1);await until(async()=>!(await down()),'no way down at the bottom')}
  await scroll(1e6);await show(claude,'\r\n$ ls\r\n'.repeat(cr));await expect(claude,'nothing in a shell',g=>!g.rows.length&&!g.bar.length)
  await left(claude);status(claude,'claude','')
 
@@ -163,7 +166,7 @@ cols,rows=${cc},${cr}
 q=lambda s:('q',s)
 L=[]
 for name in ('하나','둘','셋'):
-    L+=[q('질문 '+name)]+['답변 %s %d'%(name,i) for i in range(rows*2)]
+    L+=[q('질문 '+name),'']+['답변 %s %d'%(name,i) for i in range(rows*2)]
 view=rows-3; end=len(L)-view; at=end
 def band(s): return '\\x1b[48;2;18;58;99m❯ '+s+' '*(cols-2-sum(2 if ord(c)>0x10ff else 1 for c in s))+'\\x1b[0m'
 def draw():
@@ -191,12 +194,13 @@ termios.tcsetattr(0,termios.TCSADRAIN,old); os.write(1,b'\\x1b[?1003l\\x1b[?1006
 `)
  status(claude,'claude','질문 셋',false);await type(claude,'\x03');await delay(300);await type(claude,`python3 ${fake}\r`)
  await expect(claude,'fake agent at the bottom',g=>g.bar[0]?.text==='질문 셋'&&!g.rows.length)
- {const b=await until(()=>button(claude),'button of an agent');assert(Math.abs(b.mid*cr-(cr-2.5))<.6,'on the line above the input '+JSON.stringify(b))}
+ {const b=await until(()=>button(claude),'button of an agent');assert(b.right>=0&&b.right<8&&b.mid*cr<cr-3&&b.mid*cr>cr-5.5,'right above the input '+JSON.stringify(b))}
  await shot('question-button')
- const topRow=()=>js(`const t=window.__paneManagers.get('${claude.split(':')[0]}').getPanes().find(p=>p.leafId==='${claude.split(':')[1]}').terminal,b=t.buffer.active;return [0,1].map(y=>b.getLine(b.viewportY+y).translateToString(true).trim())`)
- for(const name of ['셋','둘','하나']){await press(claude);await until(async()=>{const [a,b]=await topRow();return a==='❯ 질문 '+name&&b==='답변 '+name+' 0'},'jump to '+name+' '+JSON.stringify(await topRow()));await expect(claude,'nothing of the answer covered',g=>g.rows[0]?.text==='질문 '+name&&!g.bar.length&&g.rows[0].top+g.rows[0].height<=g.height/cr+1);await delay(700)}
+ const at=name=>js(`const p=${leafOf(claude)},t=window.__paneManagers.get('${claude.split(':')[0]}').getPanes().find(p=>p.leafId==='${claude.split(':')[1]}').terminal,b=t.buffer.active,r=p.querySelector('.xterm-screen').getBoundingClientRect(),n=p.querySelector('.orca-plus-question-pinned')??p.querySelector('.orca-plus-question'),k=n.getBoundingClientRect(),c=r.height/t.rows;const row=[...Array(t.rows).keys()].find(y=>b.getLine(b.viewportY+y).translateToString(true)==='답변 ${name} 0');return {text:n.lastElementChild.textContent,count:p.querySelectorAll('.orca-plus-question-pinned,.orca-plus-question').length,row,gap:row-(k.bottom-r.top)/c}`)
+ for(const name of ['셋','둘','하나']){await press(claude);let g;try{await until(async()=>{g=await at(name);return g.text==='질문 '+name&&g.count===1&&g.row!==undefined},'jump')}catch{throw Error('jump to '+name+' '+JSON.stringify(g))}
+  await delay(700);g=await at(name);assert(name==='하나'?g.gap>=-.02:Math.abs(g.gap-1)<.06,'one empty row before the answer '+name+JSON.stringify(g))}
  await shot('question-button-top')
- await press(claude);await delay(900);assert.equal((await topRow())[1],'답변 하나 0','stays at the first question')
+ await press(claude);await delay(900);assert.equal((await at('하나')).text,'질문 하나','stays at the first question')
  {const l=fs.readFileSync(mouseLog,'utf8').trim().split('\n').filter(x=>!x.startsWith('64 '));assert.equal(l.length,6,'the agent gets only the clicks on its pin '+l);assert(l.every(x=>x.startsWith('0 1 ')))}
  await type(claude,'\x03');await delay(400);await type(claude,`while read f; do cat "$f"; done\r`)
 

@@ -320,18 +320,210 @@ index 00000000..2ab3d2e8
 +  }
 +  return behind ? row.prompt || (last ?? '') : last
 +}
+diff --git a/src/renderer/src/attention/pane-question-draw.ts b/src/renderer/src/attention/pane-question-draw.ts
+new file mode 100644
+index 00000000..ce1da43f
+--- /dev/null
++++ b/src/renderer/src/attention/pane-question-draw.ts
+@@ -0,0 +1,183 @@
++/** Orca+: draws the user's questions over a terminal's rows. */
++import type { Block } from './pane-question-screen'
++
++/** The size of a question, kept a little above the terminal's own when that is zoomed past it. */
++const questionSize = (base: number): number => Math.max(21, base + 3)
++/** A coding font leaves wide gaps between Korean words; the terminal's own font fills in where this one is missing. */
++export const FONT = `Pretendard, 'Pretendard Variable', 'Apple SD Gothic Neo'`
++export const SPACING = -0.03
++const LINE = 1.25
++/** The least a band keeps above and below its text, where the empty rows around it allow. */
++const PAD_MIN = 6
++/** Padding above and below the pinned question. */
++const PAD = 12
++/** A question's band grows over the empty rows around it, short of the text beyond by this much. */
++const GAP = 3
++/** One band for every agent. */
++const COLORS = { background: '#123a63', color: '#fff' }
++
++export type Pinned = { text: string; mark: string }
++export type Cell = { height: number; indent: number; room: number }
++
++let ruler: CanvasRenderingContext2D | null = null
++
++/** Width at a size of 1px. */
++function textWidth(text: string, family: string): number {
++  ruler ??= document.createElement('canvas').getContext('2d')
++  if (!ruler) {
++    return 0
++  }
++  ruler.font = `700 100px ${family}`
++  ruler.letterSpacing = `${SPACING * 100}px`
++  return ruler.measureText(text).width / 100
++}
++
++function element(
++  className: string,
++  text: string,
++  style: Partial<CSSStyleDeclaration>
++): HTMLElement {
++  const node = document.createElement('div')
++  node.className = className
++  node.textContent = text
++  Object.assign(node.style, style)
++  return node
++}
++
++/** Lines of `text` broken between words, or null when a single word is wider than the row. */
++function wrap(text: string, room: number, family: string): string[] | null {
++  const lines: string[] = []
++  for (const paragraph of text.split('\n')) {
++    let line = ''
++    for (const word of paragraph.trimEnd().split(' ')) {
++      const longer = line ? `${line} ${word}` : word
++      if (textWidth(longer, family) <= room) {
++        line = longer
++      } else if (!line || textWidth(word, family) > room) {
++        return null
++      } else {
++        lines.push(line)
++        line = word
++      }
++    }
++    lines.push(line)
++  }
++  return lines
++}
++
++export function drawBlock(block: Block, cell: Cell, base: number, family: string): HTMLElement {
++  const { mark } = block
++  const top = block.top * cell.height - (block.roomAbove ? cell.height - GAP : 0)
++  const own = block.end * cell.height
++  // The empty row before the answer stays empty as far as the text leaves it.
++  const spare = block.roomBelow ? cell.height - GAP : 0
++  const room = cell.room
++  // The agent breaks lines inside words; broken between them the question must still fit at full size.
++  const full = questionSize(base)
++  const wrapped = block.whole ? wrap(block.whole, room / full, family) : null
++  const texts = wrapped && wrapped.length * full * LINE <= own + spare - top ? wrapped : block.texts
++  const needed = texts.length * full * LINE + 2 * PAD_MIN
++  const end = Math.min(own + spare, Math.max(own, top + needed))
++  const widest = Math.max(...texts.map((text) => textWidth(text, family)))
++  // As large as the rows and the longest line allow; never smaller than the terminal's own text.
++  const size = Math.max(
++    base,
++    Math.min(full, (end - top) / texts.length, widest > 0 ? room / widest : base)
++  )
++  const line = Math.min(size * LINE, (end - top) / texts.length)
++  const squeeze = Math.min(1, room / (widest * size || 1))
++  const node = element('orca-plus-question', '', {
++    ...COLORS,
++    position: 'absolute',
++    left: '0',
++    right: '0',
++    top: `${top}px`,
++    height: `${end - top}px`,
++    fontSize: `${size}px`,
++    lineHeight: `${line}px`,
++    whiteSpace: 'pre'
++  })
++  const start = `${(end - top - line * texts.length) / 2}px`
++  node.append(
++    element('', mark, { position: 'absolute', left: '0', top: start, opacity: '.6' }),
++    element('', texts.join('\n'), {
++      position: 'absolute',
++      left: `${cell.indent}px`,
++      top: start,
++      transform: `scaleX(${squeeze})`,
++      transformOrigin: 'left'
++    })
++  )
++  return node
++}
++
++function createBar(layer: HTMLElement, pinned: Pinned, cell: Cell, base: number): HTMLElement {
++  const size = questionSize(base)
++  const bar = element('orca-plus-question-pinned', '', {
++    ...COLORS,
++    position: 'absolute',
++    left: '0',
++    right: '0',
++    top: '0',
++    boxSizing: 'border-box',
++    padding: `${PAD}px 0`,
++    fontSize: `${size}px`,
++    lineHeight: `${size * LINE}px`,
++    scrollbarWidth: 'thin'
++  })
++  bar.append(
++    element('', pinned.mark, { position: 'absolute', left: '0', opacity: '.6' }),
++    element('', pinned.text, {
++      margin: `0 ${cell.indent / 2}px 0 ${cell.indent}px`,
++      whiteSpace: 'pre-wrap',
++      overflowWrap: 'anywhere',
++      wordBreak: 'keep-all'
++    })
++  )
++  layer.append(bar)
++  return bar
++}
++
++/** Rows the band of a whole question takes. */
++export function measureRows(layer: HTMLElement, text: string, cell: Cell, base: number): number {
++  const bar = createBar(layer, { text, mark: '' }, cell, base)
++  const rows = Math.ceil(bar.offsetHeight / cell.height)
++  bar.remove()
++  return rows
++}
++
++/** The whole question over the rows `shown`: whole rows only, so no line of the answer is cut in half under the
++ *  edge. What does not fit scrolls inside the band. */
++export function addPinned(
++  layer: HTMLElement,
++  pinned: Pinned,
++  cell: Cell,
++  base: number,
++  shown: number
++): HTMLElement {
++  const bar = createBar(layer, pinned, cell, base)
++  const spare = shown * cell.height - bar.offsetHeight
++  bar.style.height = `${shown * cell.height}px`
++  if (spare < 0) {
++    bar.style.overflowY = 'auto'
++    bar.style.pointerEvents = 'auto'
++    bar.addEventListener('wheel', (event) => event.stopPropagation(), { passive: true })
++  } else {
++    bar.style.paddingTop = `${PAD + spare / 2}px`
++  }
++  return bar
++}
++
++/** One empty row between a pinned question and the answer that runs on below it. */
++export function addGap(layer: HTMLElement, row: number, cell: Cell, background: string): void {
++  layer.append(
++    element('orca-plus-question-gap', '', {
++      position: 'absolute',
++      left: '0',
++      right: '0',
++      top: `${row * cell.height}px`,
++      height: `${cell.height}px`,
++      background
++    })
++  )
++}
 diff --git a/src/renderer/src/attention/pane-question-jump.ts b/src/renderer/src/attention/pane-question-jump.ts
 new file mode 100644
-index 00000000..f1bd9020
+index 00000000..d00523cb
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-jump.ts
-@@ -0,0 +1,228 @@
+@@ -0,0 +1,276 @@
 +/** Orca+: a button on the line above an agent's input box that brings up the question the part being read answers.
 + *  Pressed again it goes one question further back. Claude Code and Codex scroll themselves, so it does what a hand would:
 + *  scroll up a little until they pin the question, then click that pin. Antigravity scrolls in the terminal itself. */
 +import type { Terminal } from '@xterm/xterm'
-+import { findQuestionAbove } from './pane-question-antigravity'
++import { findQuestionAbove, readAntigravityScreen } from './pane-question-antigravity'
 +import { readScreen, type Screen } from './pane-question-screen'
++
++/** Rows the band of a question takes. */
++type RowsOf = (text: string) => number
 +
 +const ESC = String.fromCharCode(27)
 +/** Notches until an agent pins the question before; both need fewer. */
@@ -391,7 +583,41 @@ index 00000000..f1bd9020
 +  return view !== undefined && view === topOf(terminal)
 +}
 +
-+async function jumpInAgent(terminal: Terminal): Promise<void> {
++/** The view after the room for the band was made. */
++const arrived = new WeakMap<Terminal, string>()
++
++/** Whether the view still is the one the button brought up; the band may then take the rows above the question. */
++export function hasArrived(terminal: Terminal): boolean {
++  const view = arrived.get(terminal)
++  return view !== undefined && view === topOf(terminal)
++}
++
++/** Scrolls on until the question has the rows its band needs, so the band does not cover the answer. */
++async function makeRoom(terminal: Terminal, rowsOf: RowsOf): Promise<void> {
++  const [question] = readScreen(terminal).blocks
++  if (question?.top !== 0) {
++    return
++  }
++  const needed = rowsOf(question.texts.join('\n'))
++  let { end } = question
++  while (end < needed) {
++    const before = topOf(terminal)
++    mouse(terminal, 64, 3, Math.floor(terminal.rows / 3))
++    if (!(await changes(terminal, before))) {
++      break
++    }
++    // Further up the agent pins the question before in the top row.
++    const moved = readScreen(terminal).blocks.find(
++      ({ top, texts }) => top > 0 && texts[0] === question.texts[0]
++    )
++    if (!moved || moved.end <= end) {
++      break
++    }
++    ;({ end } = moved)
++  }
++}
++
++async function jumpInAgent(terminal: Terminal, rowsOf: RowsOf): Promise<void> {
 +  const isLanded = isAtQuestion(terminal)
 +  const known = readScreen(terminal)
 +    .blocks.filter(({ top, end }) => top > 0 || end > 1 || isLanded)
@@ -418,6 +644,8 @@ index 00000000..f1bd9020
 +      mouse(terminal, 0, clickAt, 0, 'm')
 +      await changes(terminal, pinned)
 +      landed.set(terminal, topOf(terminal))
++      await makeRoom(terminal, rowsOf)
++      arrived.set(terminal, topOf(terminal))
 +      return
 +    }
 +    if (!moved) {
@@ -426,11 +654,15 @@ index 00000000..f1bd9020
 +  }
 +}
 +
-+export async function jumpToQuestionAbove(terminal: Terminal): Promise<void> {
++export async function jumpToQuestionAbove(terminal: Terminal, rowsOf: RowsOf): Promise<void> {
 +  if (terminal.buffer.active.type === 'normal') {
 +    const line = findQuestionAbove(terminal)
 +    if (line !== null) {
 +      terminal.scrollToLine(line)
++      const [question] = readAntigravityScreen(terminal).blocks
++      const missing = question ? rowsOf(question.whole ?? '') - question.end : 0
++      terminal.scrollToLine(Math.max(0, line - Math.max(0, missing)))
++      arrived.set(terminal, topOf(terminal))
 +    }
 +    return
 +  }
@@ -439,7 +671,7 @@ index 00000000..f1bd9020
 +  }
 +  jumping.add(terminal)
 +  try {
-+    await jumpInAgent(terminal)
++    await jumpInAgent(terminal, rowsOf)
 +  } finally {
 +    jumping.delete(terminal)
 +  }
@@ -462,11 +694,12 @@ index 00000000..f1bd9020
 +}
 +
 +const HEIGHT = 22
-+/** Clear of the icon Orca floats in the corner of its window. */
-+const RIGHT = 72
++const RIGHT = 4
 +const NEXT = 72
++/** Up from the middle of the line above the input box, clear of the icon Orca floats in the corner of its window. */
++const RISE = 24
 +
-+type Buttons = { up: HTMLElement; down: HTMLElement }
++type Buttons = { up: HTMLElement; down: HTMLElement; rowsOf: RowsOf }
 +const buttons = new WeakMap<Terminal, Buttons>()
 +
 +function createButton(name: string, text: string, title: string, press: () => void): HTMLElement {
@@ -506,13 +739,14 @@ index 00000000..f1bd9020
 +  return button
 +}
 +
-+function createButtons(terminal: Terminal): Buttons {
-+  const made = {
++function createButtons(terminal: Terminal, rowsOf: RowsOf): Buttons {
++  const made: Buttons = {
++    rowsOf,
 +    up: createButton(
 +      'jump',
 +      '↑ 질문',
 +      '이 답변의 질문으로 이동 (한 번 더 누르면 그 앞 질문)',
-+      () => void jumpToQuestionAbove(terminal)
++      () => void jumpToQuestionAbove(terminal, made.rowsOf)
 +    ),
 +    down: createButton('bottom', '↓ 맨 아래', '맨 아래로 이동', () => terminal.scrollToBottom())
 +  }
@@ -534,7 +768,8 @@ index 00000000..f1bd9020
 +export function placeJumpButton(
 +  terminal: Terminal,
 +  screen: HTMLElement,
-+  seen: Screen | null
++  seen: Screen | null,
++  rowsOf: RowsOf
 +): void {
 +  const row = seen?.composer ? findRowAboveInput(terminal, seen) : null
 +  if (row === null) {
@@ -542,9 +777,11 @@ index 00000000..f1bd9020
 +    buttons.get(terminal)?.down.remove()
 +    return
 +  }
-+  const { up, down } = buttons.get(terminal) ?? createButtons(terminal)
++  const made = buttons.get(terminal) ?? createButtons(terminal, rowsOf)
++  made.rowsOf = rowsOf
++  const { up, down } = made
 +  const cell = screen.clientHeight / terminal.rows
-+  const top = Math.min((row + 0.5) * cell - HEIGHT / 2, screen.clientHeight - HEIGHT)
++  const top = Math.max(0, (row + 0.5) * cell - RISE - HEIGHT)
 +  place(up, screen, top, RIGHT)
 +  const buffer = terminal.buffer.active
 +  // Claude Code and Codex show a way back down themselves.
@@ -655,10 +892,10 @@ index 00000000..546c73be
 +}
 diff --git a/src/renderer/src/attention/pane-question-text.ts b/src/renderer/src/attention/pane-question-text.ts
 new file mode 100644
-index 00000000..ca8f7b30
+index 00000000..81eb69e6
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-text.ts
-@@ -0,0 +1,292 @@
+@@ -0,0 +1,176 @@
 +/** Orca+: the user's own questions stand out in a Claude Code, Codex or Antigravity terminal.
 + *  Claude Code and Codex pin the question of the part being read, but cut it to one row, and drop it at the bottom, where
 + *  the user spends most of the time. Here the whole question is drawn over the top rows in both cases.
@@ -670,31 +907,26 @@ index 00000000..ca8f7b30
 +import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
 +import { lastQuestion, typedQuestion, wholeQuestion } from './pane-question-history'
 +import { readAntigravityScreen } from './pane-question-antigravity'
-+import { isAtQuestion, placeJumpButton } from './pane-question-jump'
++import {
++  addGap,
++  addPinned,
++  drawBlock,
++  FONT,
++  measureRows,
++  SPACING,
++  type Pinned
++} from './pane-question-draw'
++import { hasArrived, isAtQuestion, placeJumpButton } from './pane-question-jump'
 +import { readScreen, type Block, type Screen } from './pane-question-screen'
 +
-+/** The size of a question, kept a little above the terminal's own when that is zoomed past it. */
-+const questionSize = (base: number): number => Math.max(21, base + 3)
-+/** A coding font leaves wide gaps between Korean words; the terminal's own font fills in where this one is missing. */
-+const FONT = `Pretendard, 'Pretendard Variable', 'Apple SD Gothic Neo'`
-+const SPACING = -0.03
-+const LINE = 1.25
-+/** Padding above and below the pinned question. */
-+const PAD = 12
-+/** A question's band grows over the empty rows around it, short of the text beyond by this much. */
-+const GAP = 3
 +const LAYER_CLASS = 'orca-plus-question-layer'
 +const SCAN_MS = 250
-+/** One band for every agent. */
-+const COLORS = { background: '#123a63', color: '#fff' }
 +const MARKS: Record<string, string> = { claude: '❯', codex: '›', antigravity: '>' }
 +
-+type Pinned = { text: string; mark: string }
 +/** `read` is how far a long question was scrolled; it outlives redraws and a screen that is blank for a moment. */
 +type Watched = { layer: HTMLElement; drawn: string; read?: { text: string; top: number } }
 +
 +const watched = new WeakMap<Terminal, Watched>()
-+let ruler: CanvasRenderingContext2D | null = null
 +
 +/** Selected rows keep the terminal's own highlight; the rest stays drawn. */
 +function isSelected(terminal: Terminal, { top, end }: Block): boolean {
@@ -711,35 +943,8 @@ index 00000000..ca8f7b30
 +  return row?.agentType && row.agentType in MARKS ? row : null
 +}
 +
-+/** Width at a size of 1px. */
-+function textWidth(text: string, family: string): number {
-+  ruler ??= document.createElement('canvas').getContext('2d')
-+  if (!ruler) {
-+    return 0
-+  }
-+  ruler.font = `700 100px ${family}`
-+  ruler.letterSpacing = `${SPACING * 100}px`
-+  return ruler.measureText(text).width / 100
-+}
-+
-+function element(
-+  className: string,
-+  text: string,
-+  style: Partial<CSSStyleDeclaration>
-+): HTMLElement {
-+  const node = document.createElement('div')
-+  node.className = className
-+  node.textContent = text
-+  Object.assign(node.style, style)
-+  return node
-+}
-+
 +/** What to show over the top rows: the agent's own one-row pin made whole, or the question above the view. */
-+function readPinned(
-+  row: AgentStatusEntry,
-+  screen: Screen,
-+  terminal: Terminal
-+): Pinned | null {
++function readPinned(row: AgentStatusEntry, screen: Screen, terminal: Terminal): Pinned | null {
 +  // Asked on every pass, so a finished read or a new turn is noticed while the bar is not needed yet.
 +  const last = screen.last ?? lastQuestion(row)
 +  const [first] = screen.blocks
@@ -750,117 +955,6 @@ index 00000000..ca8f7b30
 +    return { text: wholeQuestion(row, first.texts[0]) ?? first.texts[0], mark }
 +  }
 +  return !first && screen.composer && last ? { text: last, mark } : null
-+}
-+
-+/** Lines of `text` broken between words, or null when a single word is wider than the row. */
-+function wrap(text: string, room: number, family: string): string[] | null {
-+  const lines: string[] = []
-+  for (const paragraph of text.split('\n')) {
-+    let line = ''
-+    for (const word of paragraph.trimEnd().split(' ')) {
-+      const longer = line ? `${line} ${word}` : word
-+      if (textWidth(longer, family) <= room) {
-+        line = longer
-+      } else if (!line || textWidth(word, family) > room) {
-+        return null
-+      } else {
-+        lines.push(line)
-+        line = word
-+      }
-+    }
-+    lines.push(line)
-+  }
-+  return lines
-+}
-+
-+function drawBlock(block: Block, cell: Cell, base: number, family: string): HTMLElement {
-+  const { mark } = block
-+  const top = block.top * cell.height - (block.roomAbove ? cell.height - GAP : 0)
-+  const end = block.end * cell.height + (block.roomBelow ? cell.height - GAP : 0)
-+  const room = cell.room
-+  // The agent breaks lines inside words; broken between them the question must still fit at full size.
-+  const full = questionSize(base)
-+  const wrapped = block.whole ? wrap(block.whole, room / full, family) : null
-+  const texts = wrapped && wrapped.length * full * LINE <= end - top ? wrapped : block.texts
-+  const widest = Math.max(...texts.map((text) => textWidth(text, family)))
-+  // As large as the rows and the longest line allow; never smaller than the terminal's own text.
-+  const size = Math.max(
-+    base,
-+    Math.min(full, (end - top) / texts.length, widest > 0 ? room / widest : base)
-+  )
-+  const line = Math.min(size * LINE, (end - top) / texts.length)
-+  const squeeze = Math.min(1, room / (widest * size || 1))
-+  const node = element('orca-plus-question', '', {
-+    ...COLORS,
-+    position: 'absolute',
-+    left: '0',
-+    right: '0',
-+    top: `${top}px`,
-+    height: `${end - top}px`,
-+    fontSize: `${size}px`,
-+    lineHeight: `${line}px`,
-+    whiteSpace: 'pre'
-+  })
-+  const start = `${(end - top - line * texts.length) / 2}px`
-+  node.append(
-+    element('', mark, { position: 'absolute', left: '0', top: start, opacity: '.6' }),
-+    element('', texts.join('\n'), {
-+      position: 'absolute',
-+      left: `${cell.indent}px`,
-+      top: start,
-+      transform: `scaleX(${squeeze})`,
-+      transformOrigin: 'left'
-+    })
-+  )
-+  return node
-+}
-+
-+type Cell = { height: number; indent: number; room: number }
-+
-+/** The whole question, however long; past half the pane it scrolls inside its own band. */
-+function addPinned(
-+  layer: HTMLElement,
-+  pinned: Pinned,
-+  cell: Cell,
-+  base: number,
-+  rows: number
-+): HTMLElement {
-+  const size = questionSize(base)
-+  const bar = element('orca-plus-question-pinned', '', {
-+    ...COLORS,
-+    position: 'absolute',
-+    left: '0',
-+    right: '0',
-+    top: '0',
-+    boxSizing: 'border-box',
-+    padding: `${PAD}px 0`,
-+    fontSize: `${size}px`,
-+    lineHeight: `${size * LINE}px`,
-+    scrollbarWidth: 'thin'
-+  })
-+  bar.append(
-+    element('', pinned.mark, { position: 'absolute', left: '0', opacity: '.6' }),
-+    element('', pinned.text, {
-+      margin: `0 ${cell.indent / 2}px 0 ${cell.indent}px`,
-+      whiteSpace: 'pre-wrap',
-+      overflowWrap: 'anywhere',
-+      wordBreak: 'keep-all'
-+    })
-+  )
-+  layer.append(bar)
-+  // Whole rows only, so no line of the answer is cut in half under the edge.
-+  const needed = Math.ceil(bar.offsetHeight / cell.height)
-+  const shown = Math.min(needed, Math.max(3, Math.floor(rows / 2)))
-+  const spare = shown * cell.height - bar.offsetHeight
-+  bar.style.height = `${shown * cell.height}px`
-+  if (needed > shown) {
-+    bar.style.overflowY = 'auto'
-+    bar.style.pointerEvents = 'auto'
-+    bar.addEventListener('wheel', (event) => event.stopPropagation(), { passive: true })
-+  } else {
-+    bar.style.paddingTop = `${PAD + spare / 2}px`
-+  }
-+  return bar
 +}
 +
 +function draw(terminal: Terminal, container: HTMLElement, entry: Watched): void {
@@ -876,7 +970,6 @@ index 00000000..ca8f7b30
 +  const read = scrolls ? readAntigravityScreen : readScreen
 +  const seen: Screen = row ? read(terminal) : { blocks: [], composer: false }
 +  const pinned = row && readPinned(row, seen, terminal)
-+  placeJumpButton(terminal, screen, row && seen)
 +  const shown = seen.blocks
 +    .filter((block) => block.plain && !(pinned && block.top === 0) && !isSelected(terminal, block))
 +    .map((block) => ({
@@ -885,9 +978,18 @@ index 00000000..ca8f7b30
 +    }))
 +  const { fontFamily = 'monospace', fontSize = 14 } = terminal.options
 +  const family = `${FONT}, ${fontFamily}`
++  const cell = {
++    height: screen.clientHeight / terminal.rows,
++    indent: (2 * screen.clientWidth) / terminal.cols,
++    room: ((terminal.cols - 3) * screen.clientWidth) / terminal.cols
++  }
++  const rowsOf = (text: string): number => measureRows(entry.layer, text, cell, fontSize)
++  placeJumpButton(terminal, screen, row && seen, rowsOf)
 +  // Cell size comes from the renderer's inline size, so an unchanged screen costs no layout.
++  const isJump = Boolean(row) && hasArrived(terminal)
 +  const drawn = JSON.stringify([
 +    shown,
++    isJump,
 +    pinned,
 +    fontFamily,
 +    fontSize,
@@ -902,12 +1004,6 @@ index 00000000..ca8f7b30
 +    return
 +  }
 +  entry.drawn = drawn
-+  const width = screen.clientWidth / terminal.cols
-+  const cell = {
-+    height: screen.clientHeight / terminal.rows,
-+    indent: 2 * width,
-+    room: (terminal.cols - 3) * width
-+  }
 +  Object.assign(entry.layer.style, {
 +    position: 'absolute',
 +    inset: '0',
@@ -918,14 +1014,39 @@ index 00000000..ca8f7b30
 +    fontWeight: '700',
 +    letterSpacing: `${SPACING}em`
 +  })
-+  entry.layer.replaceChildren(...shown.map((block) => drawBlock(block, cell, fontSize, family)))
-+  if (pinned) {
-+    const bar = addPinned(entry.layer, pinned, cell, fontSize, terminal.rows)
-+    bar.scrollTop = entry.read?.text === pinned.text ? entry.read.top : 0
-+    bar.addEventListener('scroll', () => {
-+      entry.read = { text: pinned.text, top: bar.scrollTop }
-+    })
++  entry.layer.replaceChildren()
++  const drawBlocks = (blocks: Block[]): void =>
++    entry.layer.append(...blocks.map((block) => drawBlock(block, cell, fontSize, family)))
++  const cap = Math.max(3, Math.floor(terminal.rows / 2))
++  const [next] = shown
++  // Without a pin or a jump the rows above a question are an answer being read, and stay visible.
++  if (next && (pinned || isJump)) {
++    // A question that has come up to the top is the band itself, down to its own last row; every agent looks the same.
++    const text = next.whole ?? next.texts.join('\n')
++    const needed = rowsOf(text)
++    const reach = Math.max(needed, pinned ? Math.min(rowsOf(pinned.text), cap) : 0)
++    if (next.top <= reach) {
++      const fits = needed <= next.end
++      if (fits) {
++        addPinned(entry.layer, { text, mark: next.mark }, cell, fontSize, next.end)
++      }
++      drawBlocks(fits ? shown.slice(1) : shown)
++      return
++    }
 +  }
++  if (!pinned) {
++    drawBlocks(shown)
++    return
++  }
++  const rows = Math.min(rowsOf(pinned.text), cap)
++  drawBlocks(shown)
++  const bar = addPinned(entry.layer, pinned, cell, fontSize, rows)
++  const background = terminal.options.theme?.background
++  addGap(entry.layer, rows, cell, background ?? getComputedStyle(screen).backgroundColor)
++  bar.scrollTop = entry.read?.text === pinned.text ? entry.read.top : 0
++  bar.addEventListener('scroll', () => {
++    entry.read = { text: pinned.text, top: bar.scrollTop }
++  })
 +}
 +
 +function watch(terminal: Terminal, container: HTMLElement): Watched {

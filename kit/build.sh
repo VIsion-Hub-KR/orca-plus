@@ -5,7 +5,7 @@ v=$1
 kit=$2
 root=$PWD
 export ORCA_BACKGROUND_LAUNCH=1 CSC_IDENTITY_AUTO_DISCOVERY=false GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.19" CI=1
+export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.20" CI=1
 unset NODE_OPTIONS GH_TOKEN GITHUB_TOKEN
 if [[ -d "$HOME/.rustup/toolchains/1.95.0-aarch64-apple-darwin" ]]; then export RUSTUP_TOOLCHAIN=1.95.0-aarch64-apple-darwin; fi
 step(){ echo "== $* $(date +%T)"; }
@@ -96,7 +96,12 @@ for testname in overlap multi-window chords cycle finished question; do
  test "$code" = 0
  grep '^TEST_PASS ' "../$testname.log"
  if grep -q 'TEST_FAIL' "../$testname.log"; then exit 1; fi
- /bin/rm -rf "${p:?}"
+ # A test app's last helper may still write here while it ends; then the folder is not empty for a moment.
+ for try in 1 2 3 4 5 6 7 8 9 10; do
+  if /bin/rm -rf "${p:?}"; then break; fi
+  test "$try" -lt 10
+  sleep 1
+ done
  trap - EXIT
 done
 step production
