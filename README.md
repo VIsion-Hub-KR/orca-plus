@@ -6,8 +6,8 @@ owner: Vision Hub
 summary: "공식 Orca에 칸 정리, 상태 불빛, 질문 띠, 질문 이동을 더하는 macOS용 패치와 자동 빌드 도구입니다."
 tags: [Orca, macOS, Claude Code, Codex, Antigravity]
 created: "2026.12.25.(금) 오후 5:37"
-updated: "2026.12.25.(금) 오후 5:44"
-version: "zoom.24"
+updated: "2026.12.25.(금) 오후 5:58"
+version: "zoom.25"
 ---
 
 <callout>
@@ -88,7 +88,7 @@ Option+G와 Option+B는 AI 칸에서만 듣습니다. 모든 단축키는 한글
 4. Orca+를 종료하면 새 판으로 교체합니다. 앱을 강제로 종료하지 않습니다.
 5. 10초쯤 기다렸다가 Orca+를 다시 엽니다. 이전 판은 하나 보관합니다.
 
-버전은 `1.4.321-local.zoom.24`처럼 적습니다. 앞은 공식 Orca의 버전, 뒤는 Orca+의 판입니다.
+버전은 `1.4.321-local.zoom.25`처럼 적습니다. 앞은 공식 Orca의 버전, 뒤는 Orca+의 판입니다.
 
 ## 저장소에 있는 것
 
@@ -101,6 +101,7 @@ Option+G와 Option+B는 AI 칸에서만 듣습니다. 모든 단축키는 한글
 | `kit/question-text.patch` | 질문 띠, 원 버튼, 질문 이동 단축키 |
 | `kit/plus-control.patch` | Orca+ 안의 화면 제어 |
 | `kit/*.cjs` | 자동 시험 6종과 앱 포장 설정 |
+| `kit/sign.sh` | 모든 판을 같은 인증서로 서명 |
 | `kit/build.sh` | 공식 소스를 받아 패치, 빌드, 시험, 포장 |
 | `updater.py` | 공식 버전 감지, 시험 결과 판정, 교체, 되돌리기 |
 | `kit.json` | 빌드 파일의 해시 |
@@ -121,6 +122,14 @@ mkdir orca-plus-build && cd orca-plus-build
 bash ../orca-plus/kit/build.sh 1.4.321 "$(cd ../orca-plus/kit && pwd)"
 ```
 
+빌드하기 전에 인증서를 한 번 만들어 두면, 다음 판을 만들어도 macOS가 같은 앱으로 봅니다. 만들지 않으면 임시 서명을 합니다.
+
+```bash
+bash ../orca-plus/kit/sign.sh setup
+```
+
+인증서와 열쇠는 `~/.local/share/orca-widths-updater/signing`의 별도 키체인에 저장합니다. 로그인 키체인과 시스템 신뢰 설정은 바꾸지 않습니다. 이 폴더를 다른 사람에게 주지 않습니다.
+
 끝나면 `dist/mac-arm64/Orca+.app`이 생깁니다. 자동 교체를 쓰려면 이 앱을 `~/Applications`에 두고, `updater.py`를 5분마다 실행하도록 LaunchAgent에 등록합니다.
 
 ## 고칠 때 지키는 순서
@@ -132,7 +141,7 @@ bash ../orca-plus/kit/build.sh 1.4.321 "$(cd ../orca-plus/kit && pwd)"
 
 ## 남은 일
 
-- [#34](https://github.com/VIsion-Hub-KR/orca-plus/issues/34) 새 판으로 바꿀 때마다 폴더 접근과 키체인 허용을 다시 묻습니다
+- [#34](https://github.com/VIsion-Hub-KR/orca-plus/issues/34) 새 판으로 바꿀 때마다 폴더 접근과 키체인 허용을 다시 묻습니다. zoom.25부터 같은 인증서로 서명합니다. 그다음 판에서 다시 묻지 않는지 확인하고 닫습니다.
 - [#35](https://github.com/VIsion-Hub-KR/orca-plus/issues/35) 개발 중인 공식 소스에는 화면 제어 패치가 맞지 않습니다
 - [#36](https://github.com/VIsion-Hub-KR/orca-plus/issues/36) 실제 안티그래비티와 Codex 칸에서 이동 버튼과 단축키 눌러 보기
 
@@ -174,6 +183,7 @@ bash ../orca-plus/kit/build.sh 1.4.321 "$(cd ../orca-plus/kit && pwd)"
 | 2026-12-25 | zoom.22 | 위·아래 질문으로 가는 원 버튼 두 개 | 기능 | [#30](https://github.com/VIsion-Hub-KR/orca-plus/issues/30) | [#66](https://github.com/VIsion-Hub-KR/orca-plus/pull/66) |
 | 2026-12-25 | zoom.23 | 질문 이동 단축키 Option+G · Option+B | 기능 | [#31](https://github.com/VIsion-Hub-KR/orca-plus/issues/31) | [#67](https://github.com/VIsion-Hub-KR/orca-plus/pull/67) |
 | 2026-12-25 | zoom.24 | 도구마다 다른 색으로 질문 띠 구분하기 | 기능 | [#32](https://github.com/VIsion-Hub-KR/orca-plus/issues/32) | [#68](https://github.com/VIsion-Hub-KR/orca-plus/pull/68) |
+| 2026-12-25 | zoom.25 | 모든 판을 같은 인증서로 서명 | 버그 | [#34](https://github.com/VIsion-Hub-KR/orca-plus/issues/34) | [#74](https://github.com/VIsion-Hub-KR/orca-plus/pull/74) |
 | 2026-12-25 | 저장소 | README와 Issue·PR 양식 만들기 | 문서 | [#33](https://github.com/VIsion-Hub-KR/orca-plus/issues/33) | 코드 변경 없음 |
 
 zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. zoom.12 뒤에 설치한 판은 zoom.20, 23, 24입니다.
@@ -184,6 +194,13 @@ zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. 
 - Orca+는 Vision Hub가 따로 만든 비공식 변경판입니다. Lovecast Inc., Anthropic, OpenAI, Google과 관계가 없습니다.
 
 ## 작업로그
+
+<toggle>
+
+**zoom.25 · 2026.12.25.(금) · 고정 서명**
+
+- 인증서를 만드는 방법과 저장 위치를 적었습니다.
+</toggle>
 
 <toggle>
 
