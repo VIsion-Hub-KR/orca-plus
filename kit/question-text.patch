@@ -1,9 +1,9 @@
 diff --git a/src/renderer/src/attention/pane-question-antigravity.ts b/src/renderer/src/attention/pane-question-antigravity.ts
 new file mode 100644
-index 00000000..8b93b4ce
+index 00000000..9c66a475
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-antigravity.ts
-@@ -0,0 +1,101 @@
+@@ -0,0 +1,117 @@
 +/** Orca+: finds the user's own questions in an Antigravity CLI terminal. It writes down an ordinary
 + *  scrolling terminal, a question as bold blue text after "> " with no band, and its input box as an
 + *  unbold ">" between two rules. */
@@ -61,6 +61,22 @@ index 00000000..8b93b4ce
 +    return `${text}${wrapped ? ' ' : '\n'}${line}`
 +  })
 +  return { texts, whole }
++}
++
++/** Where to scroll for the nearest question above the view, with the rule that belongs to it. */
++export function findQuestionAbove(terminal: Terminal): number | null {
++  const buffer = terminal.buffer.active
++  for (let y = buffer.viewportY - 1; y >= Math.max(0, buffer.viewportY - REACH); y -= 1) {
++    if (startsQuestion(buffer.getLine(y))) {
++      const above =
++        buffer
++          .getLine(y - 1)
++          ?.translateToString(true)
++          .trim() ?? ''
++      return /^─+$/.test(above) ? y - 1 : y
++    }
++  }
++  return null
 +}
 +
 +export function readAntigravityScreen(terminal: Terminal): Screen {
@@ -304,6 +320,210 @@ index 00000000..2ab3d2e8
 +  }
 +  return behind ? row.prompt || (last ?? '') : last
 +}
+diff --git a/src/renderer/src/attention/pane-question-jump.ts b/src/renderer/src/attention/pane-question-jump.ts
+new file mode 100644
+index 00000000..12539708
+--- /dev/null
++++ b/src/renderer/src/attention/pane-question-jump.ts
+@@ -0,0 +1,198 @@
++/** Orca+: a button on the line above an agent's input box that brings up the question the part being read answers.
++ *  Pressed again it goes one question further back. Claude Code and Codex scroll themselves, so it does what a hand would:
++ *  scroll up a little until they pin the question, then click that pin. Antigravity scrolls in the terminal itself. */
++import type { Terminal } from '@xterm/xterm'
++import { findQuestionAbove } from './pane-question-antigravity'
++import { readScreen, type Screen } from './pane-question-screen'
++
++const ESC = String.fromCharCode(27)
++/** Notches until an agent pins the question before; both need fewer. */
++const MAX_NOTCHES = 10
++const STEP_MS = 30
++/** A busy agent answers late; one that has nothing further up never does. */
++const ANSWER_MS = 450
++
++const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms))
++
++const rowText = (terminal: Terminal, y: number): string => {
++  const buffer = terminal.buffer.active
++  return buffer.getLine(buffer.viewportY + y)?.translateToString(true) ?? ''
++}
++
++/** The upper part of the view, which stays still while an agent writes below it. */
++const topOf = (terminal: Terminal): string =>
++  Array.from({ length: Math.ceil(terminal.rows / 3) }, (_, y) => rowText(terminal, y)).join('\n')
++
++/** Presses, scrolls and releases as the terminal itself would report them. */
++function mouse(terminal: Terminal, button: number, x: number, y: number, end = 'M'): void {
++  terminal.input(`${ESC}[<${button};${x + 1};${y + 1}${end}`, true)
++}
++
++/** An agent draws one screen in several pieces; reads made between them would miss a question. */
++async function settle(terminal: Terminal): Promise<void> {
++  let last = topOf(terminal)
++  for (let still = 0, waited = 0; still < 3 && waited < ANSWER_MS; waited += STEP_MS) {
++    await wait(STEP_MS)
++    const now = topOf(terminal)
++    still = now === last ? still + 1 : 0
++    last = now
++  }
++}
++
++/** Waits until the upper part of the view differs from `before`; false when it stays as it was. */
++async function changes(terminal: Terminal, before: string): Promise<boolean> {
++  for (let waited = 0; waited < ANSWER_MS; waited += STEP_MS) {
++    await wait(STEP_MS)
++    if (topOf(terminal) !== before) {
++      await settle(terminal)
++      return true
++    }
++  }
++  return false
++}
++
++/** Two clicks on one spot in quick succession are a double click, which selects a word instead. */
++let clickAt = 3
++const jumping = new WeakSet<Terminal>()
++/** The view a jump ended on: there the top row is the question itself, which looks just like a pin. */
++const landed = new WeakMap<Terminal, string>()
++
++/** Whether the view still is where a jump ended. */
++export function isAtQuestion(terminal: Terminal): boolean {
++  const view = landed.get(terminal)
++  return view !== undefined && view === topOf(terminal)
++}
++
++async function jumpInAgent(terminal: Terminal): Promise<void> {
++  const isLanded = isAtQuestion(terminal)
++  const known = readScreen(terminal)
++    .blocks.filter(({ top, end }) => top > 0 || end > 1 || isLanded)
++    .map(({ texts }) => texts[0])
++  const middle = Math.floor(terminal.rows / 3)
++  for (let notch = 1; notch <= MAX_NOTCHES; notch += 1) {
++    const before = topOf(terminal)
++    mouse(terminal, 64, 3, middle)
++    const moved = await changes(terminal, before)
++    if (!moved && isLanded) {
++      // Already at the first question.
++      return
++    }
++    const { blocks } = readScreen(terminal)
++    const pin = blocks[0]?.top === 0 && blocks[0].end === 1
++    if (blocks.slice(pin ? 1 : 0).some(({ texts }, index) => texts[0] !== known[index])) {
++      // It was just above the view and has come into it.
++      return
++    }
++    if (pin) {
++      const pinned = topOf(terminal)
++      clickAt = clickAt === 3 ? 12 : 3
++      mouse(terminal, 0, clickAt, 0)
++      mouse(terminal, 0, clickAt, 0, 'm')
++      await changes(terminal, pinned)
++      landed.set(terminal, topOf(terminal))
++      return
++    }
++    if (!moved) {
++      return
++    }
++  }
++}
++
++export async function jumpToQuestionAbove(terminal: Terminal): Promise<void> {
++  if (terminal.buffer.active.type === 'normal') {
++    const line = findQuestionAbove(terminal)
++    if (line !== null) {
++      terminal.scrollToLine(line)
++    }
++    return
++  }
++  if (jumping.has(terminal) || terminal.modes.mouseTrackingMode === 'none') {
++    return
++  }
++  jumping.add(terminal)
++  try {
++    await jumpInAgent(terminal)
++  } finally {
++    jumping.delete(terminal)
++  }
++}
++
++/** The row above the input box: a line across the pane or an empty row, so nothing is covered there. */
++export function findRowAboveInput(terminal: Terminal, { blocks }: Screen): number | null {
++  for (let y = terminal.rows - 1; y > 0; y -= 1) {
++    const isQuestion = blocks.some(({ top, end }) => y >= top && y < end)
++    if (!isQuestion && /^\s{0,4}[❯›>!]/.test(rowText(terminal, y))) {
++      return /^\s*(─{8}.*)?$/.test(rowText(terminal, y - 1)) ? y - 1 : null
++    }
++  }
++  return null
++}
++
++const buttons = new WeakMap<Terminal, HTMLElement>()
++
++function createButton(terminal: Terminal): HTMLElement {
++  const button = document.createElement('div')
++  button.className = 'orca-plus-question-jump'
++  button.textContent = '↑ 질문'
++  button.title = '이 답변의 질문으로 이동 (한 번 더 누르면 그 앞 질문)'
++  Object.assign(button.style, {
++    position: 'absolute',
++    zIndex: '6',
++    boxSizing: 'border-box',
++    padding: '0 10px',
++    borderRadius: '999px',
++    border: '1px solid #4f8fd6',
++    background: '#123a63',
++    color: '#fff',
++    fontFamily: `Pretendard, 'Pretendard Variable', 'Apple SD Gothic Neo', sans-serif`,
++    fontWeight: '600',
++    whiteSpace: 'nowrap',
++    cursor: 'pointer',
++    userSelect: 'none'
++  })
++  // The terminal would take the press for a selection or hand it to the agent.
++  for (const type of ['mousedown', 'mouseup', 'dblclick']) {
++    button.addEventListener(type, (event) => {
++      event.preventDefault()
++      event.stopPropagation()
++    })
++  }
++  button.addEventListener('click', (event) => {
++    event.stopPropagation()
++    void jumpToQuestionAbove(terminal)
++  })
++  buttons.set(terminal, button)
++  return button
++}
++
++/** Keeps one button through redraws, or a press that spans one would be lost. */
++export function placeJumpButton(
++  terminal: Terminal,
++  screen: HTMLElement,
++  seen: Screen | null
++): void {
++  const isNormal = terminal.buffer.active.type === 'normal'
++  const above = seen?.composer ? findRowAboveInput(terminal, seen) : null
++  const row = above ?? (isNormal && seen?.composer ? terminal.rows - 1 : null)
++  if (row === null || (isNormal && findQuestionAbove(terminal) === null)) {
++    buttons.get(terminal)?.remove()
++    return
++  }
++  const button = buttons.get(terminal) ?? createButton(terminal)
++  const cell = screen.clientHeight / terminal.rows
++  const height = Math.max(22, cell)
++  const top = Math.min((row + 0.5) * cell - height / 2, screen.clientHeight - height)
++  const style = {
++    right: `${(2 * screen.clientWidth) / terminal.cols}px`,
++    top: `${top}px`,
++    height: `${height}px`,
++    lineHeight: `${height - 2}px`,
++    fontSize: '13px'
++  }
++  if (button.style.top !== style.top || button.style.right !== style.right) {
++    Object.assign(button.style, style)
++  }
++  if (button.parentElement !== screen) {
++    screen.append(button)
++  }
++}
 diff --git a/src/renderer/src/attention/pane-question-screen.ts b/src/renderer/src/attention/pane-question-screen.ts
 new file mode 100644
 index 00000000..546c73be
@@ -405,10 +625,10 @@ index 00000000..546c73be
 +}
 diff --git a/src/renderer/src/attention/pane-question-text.ts b/src/renderer/src/attention/pane-question-text.ts
 new file mode 100644
-index 00000000..f8bfa8c0
+index 00000000..ca8f7b30
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-text.ts
-@@ -0,0 +1,284 @@
+@@ -0,0 +1,292 @@
 +/** Orca+: the user's own questions stand out in a Claude Code, Codex or Antigravity terminal.
 + *  Claude Code and Codex pin the question of the part being read, but cut it to one row, and drop it at the bottom, where
 + *  the user spends most of the time. Here the whole question is drawn over the top rows in both cases.
@@ -420,6 +640,7 @@ index 00000000..f8bfa8c0
 +import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
 +import { lastQuestion, typedQuestion, wholeQuestion } from './pane-question-history'
 +import { readAntigravityScreen } from './pane-question-antigravity'
++import { isAtQuestion, placeJumpButton } from './pane-question-jump'
 +import { readScreen, type Block, type Screen } from './pane-question-screen'
 +
 +/** The size of a question, kept a little above the terminal's own when that is zoomed past it. */
@@ -484,12 +705,18 @@ index 00000000..f8bfa8c0
 +}
 +
 +/** What to show over the top rows: the agent's own one-row pin made whole, or the question above the view. */
-+function readPinned(row: AgentStatusEntry, screen: Screen): Pinned | null {
++function readPinned(
++  row: AgentStatusEntry,
++  screen: Screen,
++  terminal: Terminal
++): Pinned | null {
 +  // Asked on every pass, so a finished read or a new turn is noticed while the bar is not needed yet.
 +  const last = screen.last ?? lastQuestion(row)
 +  const [first] = screen.blocks
 +  const mark = MARKS[row.agentType ?? '']
-+  if (row.agentType !== 'antigravity' && first?.top === 0 && first.end === 1) {
++  // Right after a jump that row is the question itself, with the answer directly below it.
++  const isPin = first?.top === 0 && first.end === 1 && !isAtQuestion(terminal)
++  if (row.agentType !== 'antigravity' && isPin) {
 +    return { text: wholeQuestion(row, first.texts[0]) ?? first.texts[0], mark }
 +  }
 +  return !first && screen.composer && last ? { text: last, mark } : null
@@ -618,7 +845,8 @@ index 00000000..f8bfa8c0
 +  const row = scrolls === (terminal.buffer.active.type === 'normal') ? agent : null
 +  const read = scrolls ? readAntigravityScreen : readScreen
 +  const seen: Screen = row ? read(terminal) : { blocks: [], composer: false }
-+  const pinned = row && readPinned(row, seen)
++  const pinned = row && readPinned(row, seen, terminal)
++  placeJumpButton(terminal, screen, row && seen)
 +  const shown = seen.blocks
 +    .filter((block) => block.plain && !(pinned && block.top === 0) && !isSelected(terminal, block))
 +    .map((block) => ({
