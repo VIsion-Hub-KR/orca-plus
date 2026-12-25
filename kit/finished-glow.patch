@@ -22,14 +22,15 @@ index 8f94232af..9815ffb09 100644
      .then((result) => {
 diff --git a/src/renderer/src/attention/finished-pane-glow.ts b/src/renderer/src/attention/finished-pane-glow.ts
 new file mode 100644
-index 000000000..b2bb9d7e9
+index 00000000..8857817c
 --- /dev/null
 +++ b/src/renderer/src/attention/finished-pane-glow.ts
-@@ -0,0 +1,378 @@
+@@ -0,0 +1,389 @@
 +/** Orca+: a pane whose agent finished (or asks for input) glows gold until the user goes to that pane.
 + *  Unread markers cannot do this: they clear for every pane on screen, so a split never shows which one rang.
 + *  The look follows the ELDO window glow (eldo-custom/mods/glow/eldo-glow.swift).
 + *  A pane whose agent is running, itself or through its background work, wears the same look in blue.
++ *  So does one that answered while the workers it sent to other panes are still busy.
 + *  Blue is a state, not an alert: going to the pane leaves it on until the work ends.
 + *  When the work finishes, gold rises from the bottom while the blue leaves through the top. */
 +import { useAppStore } from '@/store/index'
@@ -39,6 +40,7 @@ index 000000000..b2bb9d7e9
 +import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
 +import { isAgentForegroundProcess } from '../../../shared/agent-status/process/agent-process-recognition'
 +import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
++import { findWaitingSenders } from './pane-worker-senders'
 +
 +const STYLE_ID = 'orca-plus-finished-pane-glow'
 +/** Longer than the 1s rise, so passing through with Option+Tab leaves the glow alone. */
@@ -295,6 +297,15 @@ index 000000000..b2bb9d7e9
 +      next.set(paneKey, selectors)
 +    }
 +  }
++  for (const paneKey of findWaitingSenders(
++    useAppStore.getState().agentStatusByPaneKey,
++    next.keys()
++  )) {
++    const selectors = running.get(paneKey) ?? selectorsFor(paneKey)
++    if (selectors) {
++      next.set(paneKey, selectors)
++    }
++  }
 +  const changed =
 +    next.size !== running.size || [...next.keys()].some((paneKey) => !running.has(paneKey))
 +  for (const paneKey of running.keys()) {
@@ -403,6 +414,48 @@ index 000000000..b2bb9d7e9
 +  // Work left behind the answer keeps the pane blue; settle that first so gold does not flash.
 +  scanRunning()
 +  paint()
++}
+diff --git a/src/renderer/src/attention/pane-worker-senders.ts b/src/renderer/src/attention/pane-worker-senders.ts
+new file mode 100644
+index 00000000..d5622e6d
+--- /dev/null
++++ b/src/renderer/src/attention/pane-worker-senders.ts
+@@ -0,0 +1,36 @@
++/** Orca+: Orca starts workers in panes of their own, so the row of the pane that sent them only says done. */
++import {
++  hasUnsettledOrchestrationDispatch,
++  type AgentStatusEntry
++} from '../../../shared/agent-status/contracts/agent-status-types'
++
++type Rows = { get: (paneKey: string) => AgentStatusEntry | undefined } & Iterable<
++  [string, AgentStatusEntry]
++>
++
++/** Panes that answered while a worker they sent out is still busy. `running` are the panes at work themselves. */
++export function findWaitingSenders(rows: Rows, running: Iterable<string>): string[] {
++  const busy = new Set(running)
++  for (const [paneKey, row] of rows) {
++    // A worker that asks for input has its own gold; its sender is still waiting for it.
++    if (row.state !== 'working' && row.state !== 'done' && row.restoredUnconfirmed !== true) {
++      busy.add(paneKey)
++    }
++  }
++  const senders: string[] = []
++  // A set also visits what is added on the way, so a sender's own sender follows.
++  for (const paneKey of busy) {
++    const link = rows.get(paneKey)?.orchestration
++    const sender = link?.parentPaneKey
++    if (
++      sender !== undefined &&
++      !busy.has(sender) &&
++      rows.get(sender)?.state === 'done' &&
++      hasUnsettledOrchestrationDispatch(link)
++    ) {
++      busy.add(sender)
++      senders.push(sender)
++    }
++  }
++  return senders
 +}
 diff --git a/src/renderer/src/hooks/ipc-events/agent-status/normalize-agent-status-event.ts b/src/renderer/src/hooks/ipc-events/agent-status/normalize-agent-status-event.ts
 index e8e467540..e19d26baf 100644
