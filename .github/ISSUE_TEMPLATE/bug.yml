@@ -1,0 +1,38 @@
+name: 버그 신고
+description: Orca+가 예상과 다르게 동작할 때 씁니다.
+title: "[버그] "
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: 무슨 일이 있었나요
+      description: 본 그대로 적습니다. 화면을 붙일 때는 대화 내용과 이름이 보이지 않는지 확인합니다.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 다시 겪는 순서
+      placeholder: |
+        1. 칸을 두 개 연다
+        2. 맨 아래로 내린다
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 원래 어떻게 되어야 하나요
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Orca+ 버전
+      placeholder: 예) 1.4.321-local.zoom.24
+  - type: dropdown
+    id: agent
+    attributes:
+      label: 어느 도구의 칸인가요
+      options: [Claude Code, Codex, 안티그래비티, 일반 터미널, 상관없음]
