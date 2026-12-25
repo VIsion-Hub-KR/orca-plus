@@ -81,7 +81,7 @@ pnpm build:web-from-renderer:manifest
 node_modules/.bin/electron-builder --config "$root/local-mac-builder.cjs" --mac --arm64 --dir --publish never -c.directories.output="$root/dist"
 cd ..
 node include-template.cjs --install
-app="dist/mac-arm64/Orca Widths.app"
+app="dist/mac-arm64/Orca+.app"
 codesign -f -s - --deep "$app"
 codesign --verify --deep --strict "$app"
 step verified
