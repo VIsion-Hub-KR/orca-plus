@@ -203,12 +203,13 @@ index 00000000..d95c054a
 +}
 diff --git a/src/renderer/src/attention/pane-question-buttons.ts b/src/renderer/src/attention/pane-question-buttons.ts
 new file mode 100644
-index 00000000..45e3e656
+index 00000000..4c510c84
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-buttons.ts
 @@ -0,0 +1,109 @@
 +/** Orca+: two round buttons above an agent's input box that lead to the question before and the one after. */
 +import type { Terminal } from '@xterm/xterm'
++import { BORDER, COLORS } from './pane-question-draw'
 +import { jumpToQuestion, type RowsOf } from './pane-question-jump'
 +import type { Screen } from './pane-question-screen'
 +
@@ -249,9 +250,8 @@ index 00000000..45e3e656
 +    width: `${SIZE}px`,
 +    height: `${SIZE}px`,
 +    borderRadius: '50%',
-+    border: '1px solid #4f8fd6',
-+    background: '#123a63',
-+    color: '#fff',
++    ...COLORS,
++    border: BORDER,
 +    fontFamily: `Pretendard, 'Pretendard Variable', 'Apple SD Gothic Neo', sans-serif`,
 +    fontSize: '15px',
 +    fontWeight: '600',
@@ -318,10 +318,10 @@ index 00000000..45e3e656
 +}
 diff --git a/src/renderer/src/attention/pane-question-draw.ts b/src/renderer/src/attention/pane-question-draw.ts
 new file mode 100644
-index 00000000..9a8a07e0
+index 00000000..87876302
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-draw.ts
-@@ -0,0 +1,193 @@
+@@ -0,0 +1,210 @@
 +/** Orca+: draws the user's questions over a terminal's rows. */
 +import type { Block } from './pane-question-screen'
 +
@@ -341,8 +341,25 @@ index 00000000..9a8a07e0
 +const padding = ({ question }: Cell): number => (PAD * question) / SIZE
 +/** A question's band grows over the empty rows around it, short of the text beyond by this much. */
 +const GAP = 3
-+/** One band for every agent. */
-+const COLORS = { background: '#123a63', color: '#fff' }
++/** Each agent has its own colour, so a pane can be told from across the screen: the band, and the edge of a button. */
++const TINTS: Record<string, [band: string, edge: string]> = {
++  claude: ['#9a4516', '#f0a070'],
++  codex: ['#0f6b47', '#4fc795'],
++  antigravity: ['#123a63', '#4f8fd6']
++}
++const BAND = '--orca-plus-question-band'
++const EDGE = '--orca-plus-question-edge'
++export const COLORS = { background: `var(${BAND})`, color: '#fff' }
++export const BORDER = `1px solid var(${EDGE})`
++
++/** Everything drawn in the pane takes the colour from here, also when another agent is started in it. */
++export function tint(screen: HTMLElement, agentType: string | undefined): void {
++  const [band, edge] = TINTS[agentType ?? ''] ?? TINTS.antigravity
++  if (screen.style.getPropertyValue(BAND) !== band) {
++    screen.style.setProperty(BAND, band)
++    screen.style.setProperty(EDGE, edge)
++  }
++}
 +
 +export type Pinned = { text: string; mark: string }
 +/** `base` is the size of the terminal's own text, `question` that of a question. */
@@ -1158,10 +1175,10 @@ index 00000000..546c73be
 +}
 diff --git a/src/renderer/src/attention/pane-question-text.ts b/src/renderer/src/attention/pane-question-text.ts
 new file mode 100644
-index 00000000..1b7b465e
+index 00000000..5e88470b
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-text.ts
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,187 @@
 +/** Orca+: the user's own questions stand out in a Claude Code, Codex or Antigravity terminal.
 + *  Claude Code and Codex pin the question of the part being read, but cut it to one row, and drop it at the bottom, where
 + *  the user spends most of the time. Here the whole question is drawn over the top rows in both cases.
@@ -1179,6 +1196,7 @@ index 00000000..1b7b465e
 +  drawBlock,
 +  FONT,
 +  measureRows,
++  tint,
 +  questionSize,
 +  SPACING,
 +  type Pinned
@@ -1236,6 +1254,9 @@ index 00000000..1b7b465e
 +  // Antigravity writes down the ordinary screen, the others draw a full one; a shell, vim or an ended
 +  // agent in the same pane is left alone.
 +  const row = scrolls === (terminal.buffer.active.type === 'normal') ? agent : null
++  if (row) {
++    tint(screen, row.agentType)
++  }
 +  const read = scrolls ? readAntigravityScreen : readScreen
 +  const seen: Screen = row ? read(terminal) : { blocks: [], composer: false }
 +  const pinned = row && readPinned(row, seen, terminal)

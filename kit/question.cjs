@@ -73,7 +73,7 @@ async function run(){
  for(const [key,want,rows,top,lines] of [[claude,ask+'\nsrc/renderer/index.ts 도 같이 봐줘',cr,3,4],[codex,'12월 표지를 "겨울의 아침"\n보기 좋을 거 같아.',xr,3,6]]){
   const g=await expect(key,'questions enlarged',g=>text(g.rows)===want&&!g.bar.length)
   const cell=g.height/rows,b=g.rows[0]
-  assert.equal(b.size,21);assert.equal(b.weight,'700');assert.equal(b.bg,'rgb(18, 58, 99)');assert.equal(b.color,'rgb(255, 255, 255)')
+  assert.equal(b.size,21);assert.equal(b.weight,'700');assert.equal(b.bg,key===claude?'rgb(154, 69, 22)':'rgb(15, 107, 71)');assert.equal(b.color,'rgb(255, 255, 255)')
   assert(b.top>=top*cell&&b.top+b.height<=(top+lines)*cell,'only empty rows are used '+JSON.stringify([b,cell]))
   assert(b.above>=5.5&&Math.abs(b.above-b.below)<1.5,'even room '+JSON.stringify(b));assert(b.right<=1,'inside the pane')
  }
@@ -99,7 +99,7 @@ async function run(){
  }
  for(const k of [claude,codex]){const g=await js(`const p=${leafOf(k)},b=p.querySelector('.orca-plus-question-pinned').getBoundingClientRect(),e=p.querySelector('.orca-plus-question-gap'),r=e.getBoundingClientRect(),t=window.__paneManagers.get('${k.split(':')[0]}').getPanes().find(p=>p.leafId==='${k.split(':')[1]}').terminal;return {join:r.top-b.bottom,rows:r.height/(p.querySelector('.xterm-screen').getBoundingClientRect().height/t.rows),bg:getComputedStyle(e).backgroundColor}`);assert(Math.abs(g.join)<.5&&Math.abs(g.rows-1)<.02&&!/, 0\)$|transparent/.test(g.bg),'one empty row under the band '+JSON.stringify(g))}
  await shot('question-pinned')
- for(const k of [claude,codex]){const b=(await look(k)).bar[0];assert.equal(b.bg,'rgb(18, 58, 99)');assert.equal(b.color,'rgb(255, 255, 255)')}
+ for(const k of [claude,codex]){const b=(await look(k)).bar[0];assert.equal(b.bg,k===claude?'rgb(154, 69, 22)':'rgb(15, 107, 71)');assert.equal(b.color,'rgb(255, 255, 255)')}
  assert(await js(`const r=${leafOf(claude)}.querySelector('.orca-plus-question-pinned').getBoundingClientRect();return !document.elementFromPoint(r.left+30,r.top+10).closest('.orca-plus-question-layer')`),'mouse passes through')
  // A new turn shows at once from the status row, then whole from the transcript, past many rows.
  status(claude,'claude','새 질문');await expect(claude,'follows a new question without output',g=>g.bar[0]?.text==='새 질문')
