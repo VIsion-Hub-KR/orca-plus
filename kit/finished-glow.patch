@@ -22,20 +22,23 @@ index 8f94232af..9815ffb09 100644
      .then((result) => {
 diff --git a/src/renderer/src/attention/finished-pane-glow.ts b/src/renderer/src/attention/finished-pane-glow.ts
 new file mode 100644
-index 000000000..33cad1f78
+index 000000000..b2bb9d7e9
 --- /dev/null
 +++ b/src/renderer/src/attention/finished-pane-glow.ts
-@@ -0,0 +1,268 @@
+@@ -0,0 +1,378 @@
 +/** Orca+: a pane whose agent finished (or asks for input) glows gold until the user goes to that pane.
 + *  Unread markers cannot do this: they clear for every pane on screen, so a split never shows which one rang.
 + *  The look follows the ELDO window glow (eldo-custom/mods/glow/eldo-glow.swift).
-+ *  A pane whose agent has answered but whose background work still runs 5 minutes later turns blue instead.
-+ *  Blue is a state, not an alert: visiting the pane keeps it, and an unvisited gold returns when the work ends. */
++ *  A pane whose agent is running, itself or through its background work, wears the same look in blue.
++ *  Blue is a state, not an alert: going to the pane leaves it on until the work ends.
++ *  When the work finishes, gold rises from the bottom while the blue leaves through the top. */
 +import { useAppStore } from '@/store/index'
 +import { addAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 +import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
 +import { agentChildWorkLiveness } from '../../../shared/agent-status/child-work/agent-status-child-work-liveness'
 +import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
++import { isAgentForegroundProcess } from '../../../shared/agent-status/process/agent-process-recognition'
++import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 +
 +const STYLE_ID = 'orca-plus-finished-pane-glow'
 +/** Longer than the 1s rise, so passing through with Option+Tab leaves the glow alone. */
@@ -43,17 +46,32 @@ index 000000000..33cad1f78
 +/** Coming back to the window refocuses its last pane; that is not a visit to it. */
 +const WINDOW_FOCUS_GRACE_MS = 300
 +const GOLD = '222 173 77'
-+const BLUE = '74 144 226'
-+const BACKGROUND_MS = 5 * 60_000
-+const BACKGROUND_SCAN_MS = 1_000
++const BLUE = '124 180 240'
++const RUNNING_SCAN_MS = 250
++/** Gold follows the finish sound, which waits about 1.75s; the blue stays for it so the two can cross. */
++const GOLD_WAIT_MS = 3_000
++const RISE_MS = 1_000
++const RISE = `${RISE_MS}ms cubic-bezier(.22, .8, .24, 1)`
++const RESTORED_PROBE_MS = 5_000
 +const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift'])
 +
 +type Selectors = { pane: string; tab: string }
-+type Glow = Selectors & { turn: string | undefined; stop: () => void }
++type Glow = Selectors & {
++  turn: string | undefined
++  stop: () => void
++  /** This gold took over from blue. Kept for its whole life: renaming its animation would replay the rise. */
++  crossed?: boolean
++  /** Opacity the blue had reached in its breathing when it started to leave; unset once it is gone. */
++  leaving?: string
++}
 +
 +const glows = new Map<string, Glow>()
-+/** Panes painted blue; one that also has a glow shows gold again once its background work ends. */
-+let background = new Map<string, Selectors>()
++/** Panes painted blue; one that also has a glow shows gold once its work ends. */
++let running = new Map<string, Selectors>()
++/** When a blue pane's work stopped, while it waits for its gold. */
++const stoppedAt = new Map<string, number>()
++/** Rows Orca restored at launch, and whether their agent still runs in the pane. */
++const restored = new Map<string, { at: number; alive: boolean }>()
 +/** The last turn the user went to, so a second signal for it cannot light the pane again. */
 +const seenTurns = new Map<string, string>()
 +let dwellTimer: ReturnType<typeof setTimeout> | undefined
@@ -98,33 +116,37 @@ index 000000000..33cad1f78
 +const list = (rows: Selectors[], part: (row: Selectors) => string): string =>
 +  rows.map(part).join(',\n')
 +
-+function goldCss(rows: Selectors[]): string {
-+  if (rows.length === 0) {
-+    return ''
-+  }
++function lightCss(color: string): string {
 +  const fade = (side: string): string =>
-+    `linear-gradient(to ${side}, rgb(${GOLD} / .42), rgb(${GOLD} / .16) 25%, rgb(${GOLD} / .05) 60%, transparent)`
-+  const panes = list(rows, ({ pane }) => `${pane}::after`)
++    `linear-gradient(to ${side}, rgb(${color} / .42), rgb(${color} / .16) 25%, rgb(${color} / .05) 60%, transparent)`
 +  return `
-+${panes} {
 +  content: '';
 +  position: absolute;
 +  inset: 0;
 +  z-index: 29;
 +  pointer-events: none;
-+  box-shadow: inset 0 0 0 2px rgb(${GOLD}), inset 0 0 30px rgb(${GOLD} / .55);
++  box-shadow: inset 0 0 0 2px rgb(${color}), inset 0 0 30px rgb(${color} / .55);
 +  background:
 +    ${fade('top')} bottom / 100% min(120px, 30%) no-repeat,
 +    ${fade('bottom')} top / 100% min(120px, 30%) no-repeat,
 +    ${fade('right')} left / min(120px, 30%) 100% no-repeat,
-+    ${fade('left')} right / min(120px, 30%) 100% no-repeat;
++    ${fade('left')} right / min(120px, 30%) 100% no-repeat;`
++}
++
++function glowCss(color: string, rows: Selectors[]): string {
++  if (rows.length === 0) {
++    return ''
++  }
++  const panes = list(rows, ({ pane }) => `${pane}::after`)
++  return `
++${panes} {${lightCss(color)}
 +  animation:
-+    orca-plus-glow-rise 1s cubic-bezier(.22, .8, .24, 1),
++    orca-plus-glow-rise ${RISE},
 +    orca-plus-glow-breathe 2.6s ease-in-out infinite alternate;
 +}
 +${list(rows, ({ tab }) => tab)} {
-+  background-image: linear-gradient(to top, rgb(${GOLD} / .5), rgb(${GOLD} / .14));
-+  box-shadow: inset 0 0 0 1.5px rgb(${GOLD});
++  background-image: linear-gradient(to top, rgb(${color} / .5), rgb(${color} / .14));
++  box-shadow: inset 0 0 0 1.5px rgb(${color});
 +}
 +@keyframes orca-plus-glow-rise { from { clip-path: inset(100% 0 0 0) } to { clip-path: inset(0) } }
 +@keyframes orca-plus-glow-breathe { from { opacity: 1 } to { opacity: .62 } }
@@ -133,29 +155,59 @@ index 000000000..33cad1f78
 +}`
 +}
 +
-+/** Edge only and still, so the pane stays comfortable to type in while the work runs. */
-+function blueCss(rows: Selectors[]): string {
++/** Gold and blue share one soft edge, so each point of the pane fades from one into the other. */
++function crossCss(rows: Glow[]): string {
 +  if (rows.length === 0) {
 +    return ''
 +  }
++  const edge = 'var(--orca-plus-edge)'
++  const leaving = rows.filter((row) => row.leaving !== undefined)
 +  return `
++@property --orca-plus-edge { syntax: '<percentage>'; inherits: false; initial-value: 145% }
++@property --orca-plus-tab { syntax: '<color>'; inherits: false; initial-value: rgb(${GOLD}) }
++@keyframes orca-plus-glow-cross { from { --orca-plus-edge: 0% } }
++@keyframes orca-plus-glow-leave { from { transform: none; clip-path: inset(0) } }
++@keyframes orca-plus-tab-cross { from { --orca-plus-tab: rgb(${BLUE}) } }
++@media (prefers-reduced-motion: no-preference) {
 +${list(rows, ({ pane }) => `${pane}::after`)} {
-+  content: '';
-+  position: absolute;
-+  inset: 0;
-+  z-index: 29;
-+  pointer-events: none;
-+  box-shadow: inset 0 0 0 2px rgb(${BLUE}), inset 0 0 18px rgb(${BLUE} / .3);
++  mask: linear-gradient(to top, #000 calc(${edge} - 45%), transparent ${edge});
++  animation:
++    orca-plus-glow-cross ${RISE},
++    orca-plus-glow-breathe 2.6s ease-in-out infinite alternate;
 +}
 +${list(rows, ({ tab }) => tab)} {
-+  background-image: linear-gradient(to top, rgb(${BLUE} / .4), rgb(${BLUE} / .1));
-+  box-shadow: inset 0 0 0 1.5px rgb(${BLUE});
++  background-image: linear-gradient(to top, rgb(from var(--orca-plus-tab) r g b / .5), rgb(from var(--orca-plus-tab) r g b / .14));
++  box-shadow: inset 0 0 0 1.5px var(--orca-plus-tab);
++  animation: orca-plus-tab-cross ${RISE};
++}
++${leaving
++  .map(
++    ({ pane, leaving: opacity }) => `${pane}::before {${lightCss(BLUE)}
++  opacity: ${opacity};
++  mask: linear-gradient(to top, transparent calc(${edge} - 45%), #000 ${edge});
++  transform: translateY(-110px);
++  clip-path: inset(110px 0 0);
++  animation: orca-plus-glow-cross ${RISE}, orca-plus-glow-leave ${RISE};
 +}`
++  )
++  .join('\n')}
++}`
++}
++
++/** Blue gives way to a gold that was waiting for it. */
++function cross(glow: Glow): void {
++  const pane = document.querySelector(glow.pane)
++  glow.crossed = true
++  glow.leaving = pane ? getComputedStyle(pane, '::after').opacity : '1'
++  setTimeout(() => {
++    glow.leaving = undefined
++    paint()
++  }, RISE_MS)
 +}
 +
 +function paint(): void {
 +  let style = document.getElementById(STYLE_ID)
-+  if (glows.size === 0 && background.size === 0) {
++  if (glows.size === 0 && running.size === 0) {
 +    style?.remove()
 +    return
 +  }
@@ -165,51 +217,107 @@ index 000000000..33cad1f78
 +    document.head.append(style)
 +  }
 +  // Tabs hold several panes: gold comes last, so a tab with any finished pane reads finished.
-+  const gold = [...glows].filter(([paneKey]) => !background.has(paneKey)).map(([, glow]) => glow)
-+  style.textContent = blueCss([...background.values()]) + goldCss(gold)
++  const gold = [...glows].filter(([paneKey]) => !running.has(paneKey)).map(([, glow]) => glow)
++  style.textContent =
++    glowCss(BLUE, [...running.values()]) +
++    glowCss(GOLD, gold) +
++    crossCss(gold.filter((glow) => glow.crossed))
 +}
 +
-+/** The agent answered, and its shells or subagents have kept running since. */
-+function runsLongInBackground(row: AgentStatusEntry, now: number): boolean {
-+  if (
-+    row.state !== 'working' ||
-+    row.mainAgent?.state !== 'done' ||
-+    row.restoredUnconfirmed === true ||
-+    now - row.mainAgent.stateStartedAt < BACKGROUND_MS
-+  ) {
-+    return false
-+  }
++/** The agent works, or it answered and its shells or subagents still run. */
++function isRunning(row: AgentStatusEntry): boolean {
 +  // Claude also reads as monitoring while only a scheduled wake-up is pending; nothing runs then.
 +  return (
-+    row.agentType !== 'claude' ||
-+    row.workingMode !== 'monitoring' ||
-+    (row.backgroundCommands?.length ?? 0) > 0 ||
-+    agentChildWorkLiveness(row.children) !== null
++    row.state === 'working' &&
++    (row.agentType !== 'claude' ||
++      row.workingMode !== 'monitoring' ||
++      (row.backgroundCommands?.length ?? 0) > 0 ||
++      agentChildWorkLiveness(row.children) !== null)
 +  )
 +}
 +
-+function scanBackground(): void {
++/** The work just stopped and its gold is on the way; an interrupted turn gets none. */
++function waitsForGold(paneKey: string, row: AgentStatusEntry, now: number): boolean {
++  if (
++    row.state === 'working' ||
++    row.interrupted === true ||
++    !running.has(paneKey) ||
++    glows.has(paneKey)
++  ) {
++    return false
++  }
++  const since = stoppedAt.get(paneKey) ?? now
++  stoppedAt.set(paneKey, since)
++  return now - since < GOLD_WAIT_MS
++}
++
++async function agentStillRuns(paneKey: string, agent: string | undefined): Promise<boolean> {
++  const separator = paneKey.indexOf(':')
++  const layout = useAppStore.getState().terminalLayoutsByTabId[paneKey.slice(0, separator)]
++  const ptyId = layout?.ptyIdsByLeafId?.[paneKey.slice(separator + 1)]
++  return (
++    ptyId !== undefined &&
++    isTuiAgent(agent) &&
++    isAgentForegroundProcess(await window.api.pty.getForegroundProcess(ptyId), agent)
++  )
++}
++
++/** Terminals outlive an Orca restart, but Orca marks their unfinished rows unconfirmed until the next hook,
++ *  and a waiting agent sends none. Ask the terminal itself; a pane back at its shell stays unlit. */
++function isLive(paneKey: string, row: AgentStatusEntry, now: number): boolean {
++  if (row.restoredUnconfirmed !== true) {
++    restored.delete(paneKey)
++    return true
++  }
++  const last = restored.get(paneKey)
++  if (!last || now - last.at >= RESTORED_PROBE_MS) {
++    const probe = { at: now, alive: last?.alive ?? false }
++    restored.set(paneKey, probe)
++    agentStillRuns(paneKey, row.agentType).then(
++      (alive) => {
++        probe.alive = alive
++      },
++      () => {
++        probe.alive = false
++      }
++    )
++  }
++  return last?.alive === true
++}
++
++function scanRunning(): void {
 +  const now = Date.now()
 +  const next = new Map<string, Selectors>()
 +  for (const [paneKey, row] of useAppStore.getState().agentStatusByPaneKey) {
-+    const selectors = runsLongInBackground(row, now)
-+      ? (background.get(paneKey) ?? selectorsFor(paneKey))
-+      : null
++    const blue = isRunning(row) ? isLive(paneKey, row, now) : waitsForGold(paneKey, row, now)
++    const selectors = blue ? (running.get(paneKey) ?? selectorsFor(paneKey)) : null
 +    if (selectors) {
 +      next.set(paneKey, selectors)
 +    }
 +  }
 +  const changed =
-+    next.size !== background.size || [...next.keys()].some((paneKey) => !background.has(paneKey))
-+  background = next
++    next.size !== running.size || [...next.keys()].some((paneKey) => !running.has(paneKey))
++  for (const paneKey of running.keys()) {
++    const glow = next.has(paneKey) ? undefined : glows.get(paneKey)
++    if (glow) {
++      cross(glow)
++    }
++  }
++  running = next
++  for (const paneKey of stoppedAt.keys()) {
++    const row = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
++    if (!running.has(paneKey) || row?.state === 'working') {
++      stoppedAt.delete(paneKey)
++    }
++  }
 +  if (changed) {
 +    paint()
 +  }
 +}
 +
-+/** A clock, not a subscription: crossing 5 minutes is not a status change. */
-+export function installBackgroundPaneGlow(): void {
-+  setInterval(scanBackground, BACKGROUND_SCAN_MS)
++/** A clock, not a subscription: a restored pane is confirmed by its terminal, not by a status change. */
++export function installRunningPaneGlow(): void {
++  setInterval(scanRunning, RUNNING_SCAN_MS)
 +}
 +
 +function putOut(paneKey: string): void {
@@ -292,6 +400,8 @@ index 000000000..33cad1f78
 +  })
 +  glows.set(paneKey, { ...selectors, turn, stop })
 +  listen()
++  // Work left behind the answer keeps the pane blue; settle that first so gold does not flash.
++  scanRunning()
 +  paint()
 +}
 diff --git a/src/renderer/src/hooks/ipc-events/agent-status/normalize-agent-status-event.ts b/src/renderer/src/hooks/ipc-events/agent-status/normalize-agent-status-event.ts
@@ -307,14 +417,14 @@ index e8e467540..e19d26baf 100644
    })
  }
 diff --git a/src/renderer/src/main.tsx b/src/renderer/src/main.tsx
-index 4825639b9..60f99f217 100644
+index 4825639b9..b4b07f6f2 100644
 --- a/src/renderer/src/main.tsx
 +++ b/src/renderer/src/main.tsx
 @@ -18,6 +18,7 @@ import { installFocusedHostGestureWake } from './runtime/rpc/calls/focused-host-
  import { installRelayedWslHostStatuses } from './runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-status-install'
  import { installAppKeyboardRouter } from './lib/keyboard/app-keyboard-router'
  import { installOwnerNoticeSound } from './attention/owner-notice-sound'
-+import { installBackgroundPaneGlow } from './attention/finished-pane-glow'
++import { installRunningPaneGlow } from './attention/finished-pane-glow'
  import { I18nProvider } from './i18n/I18nProvider'
  import { useTranslate } from './i18n/use-translate'
  import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
@@ -322,7 +432,7 @@ index 4825639b9..60f99f217 100644
  import.meta.hot?.dispose(disposeRelayedWslHostStatuses)
  installAppKeyboardRouter()
  installOwnerNoticeSound()
-+installBackgroundPaneGlow()
++installRunningPaneGlow()
  installAutomationHostDiagnostic()
  // Track from startup: a browser page can take focus before the lazy terminal chunk mounts.
  trackPageFocusLossForTerminalIme()
