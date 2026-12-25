@@ -201,9 +201,11 @@ bash ../orca-plus/kit/sign.sh setup
 ## 남은 일
 
 - [#34](https://github.com/VIsion-Hub-KR/orca-plus/issues/34) 새 판으로 바꿀 때마다 폴더 접근과 키체인 허용을 다시 묻습니다. zoom.25부터 같은 인증서로 서명합니다. 그다음 판에서 다시 묻지 않는지 확인하고 닫습니다.
-- [#36](https://github.com/VIsion-Hub-KR/orca-plus/issues/36) 실제 안티그래비티와 Codex 칸에서 이동 버튼과 단축키 눌러 보기
+- [#36](https://github.com/VIsion-Hub-KR/orca-plus/issues/36) 실제 안티그래비티와 Codex 칸에서 이동 단축키 눌러 보기. 버튼은 확인했습니다.
 - [#91](https://github.com/VIsion-Hub-KR/orca-plus/issues/91) Windows에서 덮어 설치하고 처음 켜면 '터미널 문제'가 뜰 수 있습니다. Orca+를 닫고 다시 열면 됩니다.
 - [#92](https://github.com/VIsion-Hub-KR/orca-plus/issues/92) 뒤 명령이 남은 채 ESC로 멈추면 파란 불빛이 켜지지 않습니다.
+- [#94](https://github.com/VIsion-Hub-KR/orca-plus/issues/94) 칸을 좁히거나 글자를 키우면 질문 띠에서 글자가 빠집니다. 100%로 돌리면 정상입니다.
+- [#95](https://github.com/VIsion-Hub-KR/orca-plus/issues/95) 글자 크기를 되돌리면 Claude Code 칸이 옛 대화로 튈 수 있습니다
 
 ## 모든 변경 기록
 
