@@ -144,6 +144,19 @@ async function run(){
  status(order[3],'done')
  await sameBlue([],'blue ends')
  await until(async()=>(await glowing()).includes(order[3]),'gold returns')
+ // Escape stops the turn, not the shell behind it: the pane goes dark until the agent works again.
+ {const k=order[0],busy={mainAgent:{state:'working',stateStartedAt:Date.now()}};let rest=Date.now()
+  const left=(at,extra)=>held(k,0,{...shell,mainAgent:{state:'done',stateStartedAt:at},...extra})
+  await click(k);await inside(k,'in the pane to stop');left(rest);await sameBlue([k],'shell left behind')
+  press('a');await delay(700);await sameBlue([k],'other keys keep blue')
+  press('Escape');await sameBlue([],'Escape at rest')
+  left(rest,{toolName:'Bash'});await delay(700);await sameBlue([],'news from the shell keeps it dark')
+  held(k,0,busy);await sameBlue([k],'the agent works again')
+  press('Escape');await delay(700);await sameBlue([k],'still blue until the turn really stops')
+  rest=Date.now();left(rest);await sameBlue([],'Escape during the turn')
+  held(k,0,busy);await sameBlue([k],'works again');press('Escape');await delay(5500)
+  rest=Date.now();left(rest);await delay(700);await sameBlue([k],'an Escape long before the end stopped nothing')
+  status(k,'done');await sameBlue([],'shell ends')}
  // Orca workers run in panes of their own: the pane that sent them stays blue until the last one is done.
  // The finish signal of the step before comes about 1.75s late.
  await delay(3000)
@@ -164,7 +177,7 @@ async function run(){
  worker(one,'working','completed');await sameBlue([one],'a settled worker used for something else leaves its old sender alone')
  worker(one,'done','completed');await sameBlue([],'workers end')
  assert(!w.isVisible())
- console.log('TEST_PASS',JSON.stringify({panes:order.length,glow:2,stays:true,passThrough:true,click:true,dwell:true,typing:true,newWork:true,tabs:true,background:true,atOnce:true,clickKeeps:true,scheduled:true,goldReturns:true,restored:true,sameLook:true,cross:true,workers:true,rung:rung.length}))
+ console.log('TEST_PASS',JSON.stringify({panes:order.length,glow:2,stays:true,passThrough:true,click:true,dwell:true,typing:true,newWork:true,tabs:true,background:true,atOnce:true,clickKeeps:true,scheduled:true,goldReturns:true,restored:true,sameLook:true,cross:true,workers:true,escape:true,rung:rung.length}))
 }
 setTimeout(()=>app.exit(7),85000)
 run().then(()=>app.quit(),e=>{console.error('TEST_FAIL',e);app.quit()})

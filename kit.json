@@ -1,10 +1,10 @@
 {
   "Orca-All-Zoom-1.4.316.patch": "76f78fc87a5f45606a2418d775b3979adfefd237f9247b213a3d881c8c41d137",
-  "build.sh": "c4190eff673425fe2dc36bfc97e3a3aefb34acf50dd40976de2cc237e8ab818f",
+  "build.sh": "597033c35c41f102c685011cecfac25b54db5adced1a05d0fa20fcb6cca30aed",
   "chords.cjs": "32aa27698cbd12e1cc517277848b5fc4c76432117fbad188380762ff8f101baf",
   "cycle.cjs": "776aeb6c89ad830cee1a1d600709c9602f0fb47e43976371daa399565a0d4997",
-  "finished-glow.patch": "45f73100cdee2120cc5e291d14df070ab690fd3cc02e83f16d74e66976d469fc",
-  "finished.cjs": "0cbcf56bd7d5891851558040d9f5afc974e2e2b9929e2180e294689034e1b202",
+  "finished-glow.patch": "8e0d728b2f45cced6a7910af1dd7f7207bd134ba645c6e59efa98d6f338852e4",
+  "finished.cjs": "9bb7b61bb996f34450a5af763ee040fbe661258d51952ea2b927ae793807d29f",
   "include-template.cjs": "4198e8a1e5e9c26d392100ab4c528292051007765d23dea4fa6fabcd0d1d7e55",
   "layout.ts": "1209ab7319834e22c4f782af76d7c8c247736a0d6e1adb74faf7b2320c7384e4",
   "local-mac-builder.cjs": "ae36e8529bcb37f3589f88a13a515aa41989fe6937ede111a938b0b14fcba8ca",
