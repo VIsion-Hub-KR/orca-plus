@@ -6,7 +6,7 @@ owner: Vision Hub
 summary: "공식 Orca에 칸 정리, 상태 불빛, 질문 띠, 질문 이동을 더한 Windows·macOS용 앱입니다."
 tags: [Orca, Windows, macOS, Claude Code, Codex, Antigravity]
 created: "2026.12.25.(금) 오후 5:37"
-updated: "2026.12.26.(토) 오전 1:57"
+updated: "2026.12.26.(토) 오전 2:10"
 version: "zoom.29"
 ---
 
@@ -23,19 +23,19 @@ version: "zoom.29"
 
 **3줄 요약**
 
-- Orca+는 공식 Orca에 12가지 기능을 더한 앱입니다. **[Windows용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.27/Orca%2B-1.4.322-windows.exe)** · **[맥용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.27/Orca%2B-1.4.322.dmg)**
+- Orca+는 공식 Orca에 12가지 기능을 더한 앱입니다. **[Windows용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.29/Orca%2B-1.4.322-windows.exe)** · **[맥용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.29/Orca%2B-1.4.322.dmg)**
 - 색으로 AI의 상태와 도구를 구분하고, 단축키로 칸과 질문 사이를 이동합니다.
 - 모든 변경은 Issue와 PR로 남깁니다. 현황판은 [#37](https://github.com/VIsion-Hub-KR/orca-plus/issues/37)입니다.
 </callout>
 
 ## 내려받기
 
-<a href="https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.27/Orca%2B-1.4.322-windows.exe"><img src="https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/button-windows.png" width="300" alt="Windows용 받기"></a> <a href="https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.27/Orca%2B-1.4.322.dmg"><img src="https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/button-mac.png" width="300" alt="맥용 받기"></a>
+<a href="https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.29/Orca%2B-1.4.322-windows.exe"><img src="https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/button-windows.png" width="300" alt="Windows용 받기"></a> <a href="https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.29/Orca%2B-1.4.322.dmg"><img src="https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/button-mac.png" width="300" alt="맥용 받기"></a>
 
 | 내 컴퓨터 | 받을 파일 | 필요한 것 |
 |---|---|---|
-| Windows | [Orca+-1.4.322-windows.exe](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.27/Orca%2B-1.4.322-windows.exe) | 64비트 Windows |
-| 맥 | [Orca+-1.4.322.dmg](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.27/Orca%2B-1.4.322.dmg) | Apple 칩(M1 이상), macOS 13.4 이상 |
+| Windows | [Orca+-1.4.322-windows.exe](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.29/Orca%2B-1.4.322-windows.exe) | 64비트 Windows |
+| 맥 | [Orca+-1.4.322.dmg](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.29/Orca%2B-1.4.322.dmg) | Apple 칩(M1 이상), macOS 13.4 이상 |
 
 공식 Orca를 쓰고 있었다면 먼저 닫으세요. 쓰던 대화와 로그인은 그대로 이어집니다.
 
@@ -126,7 +126,7 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 
 ![뒤에서 테스트가 도는 칸. 전에는 답변이 끝나도 금빛, 이제는 바로 파란 불빛](https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-86/answered.jpg)
 
-- **지금 받을 수 있는 설치 파일(zoom.27)은 두 불빛의 색이 반대입니다.** 파란 불빛이 작업 중, 금빛이 끝남입니다. 다음 설치 파일부터 위 표와 같습니다.
+- zoom.27을 쓰고 있으면 두 불빛의 색이 반대입니다. 새 파일로 다시 설치하면 위 표와 같아집니다.
 
 ## 질문 사이를 이동하는 방법
 
@@ -254,6 +254,7 @@ bash ../orca-plus/kit/sign.sh setup
 | 2026-12-26 | 1.4.322 · zoom.27 | 브라우저가 설치 파일을 막을 때 누를 곳 알리기 | 문서 | [#83](https://github.com/VIsion-Hub-KR/orca-plus/issues/83) | [#84](https://github.com/VIsion-Hub-KR/orca-plus/pull/84) |
 | 2026-12-26 | 1.4.322 · zoom.28 | 작업 중은 금빛, 끝나면 파란빛으로 바꾸기 | 기능 | [#85](https://github.com/VIsion-Hub-KR/orca-plus/issues/85) | [#87](https://github.com/VIsion-Hub-KR/orca-plus/pull/87) |
 | 2026-12-26 | 1.4.322 · zoom.29 | 답변이 끝나면 뒤 작업이 남아 있어도 바로 파란빛 켜기 | 기능 | [#86](https://github.com/VIsion-Hub-KR/orca-plus/issues/86) | [#88](https://github.com/VIsion-Hub-KR/orca-plus/pull/88) |
+| 2026-12-26 | 1.4.322 · zoom.29 | 새 설치 파일 공개하고 받기 링크 바꾸기 | 문서 | [#89](https://github.com/VIsion-Hub-KR/orca-plus/issues/89) | [#90](https://github.com/VIsion-Hub-KR/orca-plus/pull/90) |
 
 zoom.27까지는 색이 반대였습니다. 위 기록의 색 이름은 그때의 색입니다.
 
@@ -271,6 +272,7 @@ zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. 
 **zoom.29 · 2026.12.26.(토) · 답변이 끝나면 바로 파란 불빛**
 
 - 답변 뒤에 남은 작업은 금빛을 붙잡지 않습니다. 색 안내와 그림을 고쳤습니다.
+- 설치 파일을 공개하고 받기 링크를 zoom.29로 바꿨습니다.
 </toggle>
 
 <toggle>
