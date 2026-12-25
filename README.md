@@ -34,8 +34,8 @@ version: "zoom.24"
 
 | 영역 | 기능 | 하는 일 | 쓰는 법 | 판 | Issue | PR |
 |---|---|---|---|---|---|---|
-| 칸 배치 | **탭 그룹 너비 맞추기** | 좌우 칸을 모두 같은 너비로 | ⌘⌥I | Orca+ 이전 | [#1](https://github.com/VIsion-Hub-KR/orca-plus/issues/1) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#39](https://github.com/VIsion-Hub-KR/orca-plus/pull/39) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
-| 칸 배치 | **탭 그룹 높이 맞추기** | 위아래 칸을 모두 같은 높이로 | ⌘⌥O | Orca+ 이전 | [#2](https://github.com/VIsion-Hub-KR/orca-plus/issues/2) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#40](https://github.com/VIsion-Hub-KR/orca-plus/pull/40) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
+| 칸 배치 | **탭 그룹 너비 맞추기** | 좌우 칸을 모두 같은 너비로 | ⌘⌥I | 이전 도구 | [#1](https://github.com/VIsion-Hub-KR/orca-plus/issues/1) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#39](https://github.com/VIsion-Hub-KR/orca-plus/pull/39) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
+| 칸 배치 | **탭 그룹 높이 맞추기** | 위아래 칸을 모두 같은 높이로 | ⌘⌥O | 이전 도구 | [#2](https://github.com/VIsion-Hub-KR/orca-plus/issues/2) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#40](https://github.com/VIsion-Hub-KR/orca-plus/pull/40) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
 | 칸 이동 | **옆 칸으로 넘어가기** | 누를 때마다 다음 칸, 마지막 다음은 첫 칸 | Option+Tab · Option+Shift+Tab | zoom.8 | [#9](https://github.com/VIsion-Hub-KR/orca-plus/issues/9) | [#47](https://github.com/VIsion-Hub-KR/orca-plus/pull/47) |
 | 배율 | **모든 터미널 확대·축소** | 가려진 탭과 다른 창까지 한 번에 같은 크기로 | ⌘⌥+ · ⌘⌥− · ⌘⌥0 | zoom.6 | [#3](https://github.com/VIsion-Hub-KR/orca-plus/issues/3) [#4](https://github.com/VIsion-Hub-KR/orca-plus/issues/4) [#5](https://github.com/VIsion-Hub-KR/orca-plus/issues/5) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#41](https://github.com/VIsion-Hub-KR/orca-plus/pull/41) [#42](https://github.com/VIsion-Hub-KR/orca-plus/pull/42) [#43](https://github.com/VIsion-Hub-KR/orca-plus/pull/43) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
 | 불빛 | **파란 불빛 = 작업 중** | AI가 일하는 칸과 탭을 파란색으로. 하위 에이전트가 일하는 동안에도 유지 | 자동. ESC로 멈추면 꺼짐 | zoom.11 | [#16](https://github.com/VIsion-Hub-KR/orca-plus/issues/16) [#17](https://github.com/VIsion-Hub-KR/orca-plus/issues/17) [#22](https://github.com/VIsion-Hub-KR/orca-plus/issues/22) [#24](https://github.com/VIsion-Hub-KR/orca-plus/issues/24) | [#52](https://github.com/VIsion-Hub-KR/orca-plus/pull/52) [#53](https://github.com/VIsion-Hub-KR/orca-plus/pull/53) [#58](https://github.com/VIsion-Hub-KR/orca-plus/pull/58) [#60](https://github.com/VIsion-Hub-KR/orca-plus/pull/60) |
@@ -47,7 +47,7 @@ version: "zoom.24"
 | 업데이트 | **공식 Orca를 따라 자동으로 다시 만들기** | 새 버전에 기능을 얹고 시험한 뒤 교체 | 공식 Orca를 업데이트하고 Orca+를 종료 | zoom.6 | [#6](https://github.com/VIsion-Hub-KR/orca-plus/issues/6) [#10](https://github.com/VIsion-Hub-KR/orca-plus/issues/10) [#13](https://github.com/VIsion-Hub-KR/orca-plus/issues/13) [#28](https://github.com/VIsion-Hub-KR/orca-plus/issues/28) | [#44](https://github.com/VIsion-Hub-KR/orca-plus/pull/44) [#48](https://github.com/VIsion-Hub-KR/orca-plus/pull/48) [#50](https://github.com/VIsion-Hub-KR/orca-plus/pull/50) [#64](https://github.com/VIsion-Hub-KR/orca-plus/pull/64) |
 | 앱 | **Orca+ 안의 AI가 화면 제어** | 같은 앱에서 온 요청만 허용 | `orca computer` | zoom.8 | [#11](https://github.com/VIsion-Hub-KR/orca-plus/issues/11) | [#49](https://github.com/VIsion-Hub-KR/orca-plus/pull/49) |
 
-"판"은 그 기능이 지금 모습으로 쓸 수 있게 된 Orca+ 버전입니다.
+"판"은 그 기능을 제대로 쓸 수 있게 된 첫 버전입니다. 그 뒤에 고친 내용은 옆의 Issue와 PR에 있습니다.
 
 ## 단축키
 
