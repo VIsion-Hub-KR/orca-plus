@@ -1,0 +1,87 @@
+const {app,BrowserWindow}=require('electron'), assert=require('assert/strict')
+const delay=ms=>new Promise(r=>setTimeout(r,ms))
+async function until(fun,label){for(let i=0;i<160;i++){const r=await fun();if(r)return r;await delay(75)}throw new Error(label)}
+async function run(){
+ await app.whenReady()
+ const w=await until(()=>BrowserWindow.getAllWindows().find(x=>x.webContents.getURL().includes('index.html')),'window')
+ const wc=w.webContents
+ const js=s=>wc.executeJavaScript('(async()=>{'+s+'})()')
+ await until(()=>js('return window.__store?.getState().workspaceSessionReady'),'ready')
+ assert(!w.isVisible())
+ w.setSize(1920,1050)
+ const repo=await js('const r=await window.api.repos.add({path:'+JSON.stringify(process.env.HOME+'/sample')+'});if(r.error)throw Error(r.error);return r.repo.id')
+ await until(()=>js('const id='+JSON.stringify(repo)+'; const s=window.__store.getState();await s.fetchRepos({runtimeEnvironmentId:null});await s.fetchWorktrees(id);return window.__store.getState().worktreesByRepo[id]?.length'),'project')
+ await js('const s=window.__store.getState();const id=s.worktreesByRepo['+JSON.stringify(repo)+'][0].id;s.setActiveWorktree(id);s.setSidebarOpen(false);s.setRightSidebarOpen(false);if(!window.__store.getState().tabsByWorktree[id]?.length)s.createTab(id)')
+ const states=()=>js('const s=window.__store.getState();const id=s.activeWorktreeId;return (s.groupsByWorktree[id]??[]).flatMap(g=>window.__paneManagers?.get(s.unifiedTabsByWorktree[id].find(t=>t.id===g.activeTabId)?.entityId)?.getPanes()??[]).filter(p=>p.container.checkVisibility({visibilityProperty:true})&&p.container.clientWidth>0).map(p=>[p.terminal.options.fontSize,p.terminal.cols,p.container.clientWidth,p.container.clientHeight])')
+ await until(async()=> (await states()).length===1,'first terminal')
+ await js(`const s=window.__store.getState();const id=s.activeWorktreeId; const first=s.groupsByWorktree[id][0].id;
+ function add(group,dir){const g=s.createEmptySplitGroup(id,group,dir);s.createTab(id,g);return g}
+ const b=add(first,'right'),c=add(first,'right'),d=add(c,'right'),e=add(d,'right');s.focusGroup(id,first)`)
+ await until(async()=> (await states()).length===5,'five')
+ await delay(900)
+ const base=(await states())[0][0]
+ const metrics=async i=>(await states()).map(x=>x[i])
+ const widths=()=>metrics(2)
+ const fonts=()=>metrics(0)
+ const spread=a=>Math.max(...a)-Math.min(...a)
+ const send=(keyCode,modifiers=['meta','alt'])=>{
+  for(const type of ['keyDown','keyUp'])wc.sendInputEvent({type,keyCode,modifiers})
+ }
+ const ime=(code,extra={},expect=true)=>{
+  const event={defaultPrevented:false,preventDefault(){this.defaultPrevented=true}}
+  const input={type:'keyDown',code,key:'Process',meta:true,alt:true,control:false,shift:false,isComposing:true,...extra}
+  if(expect)wc.emit('before-input-event',event,input)
+  else {
+   // Stock Cmd+= is a separate shortcut. Check only that the all-pane handler ignores it.
+   const handler=wc.listeners('before-input-event').find(f=>String(f).includes('terminal:zoom-all'))
+   assert(handler)
+   handler(event,input)
+  }
+  assert.equal(event.defaultPrevented,expect,code)
+ }
+ const waitSize=n=>until(async()=>JSON.stringify(await fonts())===JSON.stringify(Array(5).fill(n)),'font '+n)
+ const before=await widths()
+ assert(spread(before)>100)
+ await js('document.querySelector(".xterm-helper-textarea").focus()')
+ send('=',['meta'])
+ await until(async()=> (await fonts()).filter(n=>n===base+1).length===1,'single zoom')
+ const different=await fonts()
+ await js('const x=document.createElement("input");x.id="probe";document.body.appendChild(x);x.value="가나다";x.focus();x.setSelectionRange(1,2)')
+ const same=()=>js('const x=document.activeElement;return x.id==="probe"&&x.value==="가나다"&&x.selectionStart===1&&x.selectionEnd===2')
+ ime('KeyZ',{},false)
+ ime('KeyI',{control:true},false)
+ ime('KeyI',{shift:true},false)
+ ime('KeyI',{type:'keyUp'},false)
+ ime('Equal',{alt:false},false)
+ ime('Minus',{meta:false},false)
+ assert.deepEqual(await widths(),before)
+ ime('KeyI')
+ await until(async()=>spread(await widths())<=2,'IME width')
+ const after=await widths()
+ assert(await same())
+ ime('Equal')
+ await waitSize(base+1)
+ const unified=await fonts()
+ ime('Minus')
+ await waitSize(base)
+ ime('Minus')
+ await waitSize(base-1)
+ ime('Digit0')
+ await waitSize(base)
+ assert(await same())
+ await js('const s=window.__store.getState();s.setTabGroupSplitRatio(s.activeWorktreeId,"",0.6)')
+ await delay(400)
+ console.log('RESPLIT',await widths())
+ assert(spread(await widths())>30)
+ send('I')
+ await until(async()=>spread(await widths())<=2,'input width')
+ send('=')
+ await waitSize(base+1)
+ send('0')
+ await waitSize(base)
+ assert(await same())
+ assert(!w.isVisible())
+ console.log('TEST_PASS',JSON.stringify({before,after,different,unified,base,input:true,ime:true,unchanged:true,negative:6}))
+}
+setTimeout(()=>app.exit(7),85000)
+run().then(()=>app.quit(),e=>{console.error('TEST_FAIL',e);app.quit()})
