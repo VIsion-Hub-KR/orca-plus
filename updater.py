@@ -175,8 +175,9 @@ def active():
     processes = sp.check_output(
         ["/bin/ps", "-axww", "-o", "comm="], text=True, timeout=10
     )
+    # The terminal host and relay outlive the window by design; only the app itself blocks a swap.
     return any(
-        x.strip().startswith(str(APP) + "/Contents/") for x in processes.splitlines()
+        x.strip() == str(APP) + "/Contents/MacOS/Orca+" for x in processes.splitlines()
     )
 
 
