@@ -126,12 +126,12 @@ async function run(){
  const agyBox=[rule,`${E}94m>${RESET}`,rule,'? for shortcuts'],longRow='가'.repeat(Math.floor((cc-8)/2))
  const left=key=>js(`window.__store.getState().removeAgentStatus('${key}')`)
  await left(claude);status(claude,'antigravity','',false)
- await show(claude,E+'?1049l'+E+'H'+E+'2J'+E+'3J'+[...agyAsk(['첫 질문입니다']),...answer(cr+10),...agyAsk([longRow,'이어지는 둘째 줄']),...answer(cr+10),...agyBox].join('\r\n'))
+ await show(claude,E+'?1049l'+E+'H'+E+'2J'+E+'3J'+[...agyAsk(['첫 질문입니다','','둘째 문단입니다']),...answer(cr+10),...agyAsk([longRow,'이어지는 둘째 줄']),...answer(cr+10),...agyBox].join('\r\n'))
  const whole2=longRow+' 이어지는 둘째 줄',scroll=to=>js(`const t=window.__paneManagers.get('${claude.split(':')[0]}').getPanes().find(p=>p.leafId==='${claude.split(':')[1]}').terminal;t.scrollToLine(${to});return t.buffer.active.baseY`)
  {const g=await expect(claude,'Antigravity at the bottom',g=>g.bar[0]?.text===whole2&&!g.rows.length);assert.equal(g.bar[0].bg,'rgb(18, 58, 99)');assert(g.bar[0].hidden<=0)}
  await shot('question-antigravity')
- await scroll(0);{const g=await expect(claude,'Antigravity question in the text',g=>text(g.rows)==='첫 질문입니다'&&!g.bar.length);assert.equal(g.rows[0].size,21);assert.equal(g.rows[0].bg,'rgb(18, 58, 99)')}
- await scroll(8);await expect(claude,'Antigravity part being read',g=>g.bar[0]?.text==='첫 질문입니다'&&!g.rows.length)
+ await scroll(0);{const g=await expect(claude,'Antigravity question in the text',g=>g.rows[0]?.text==='첫 질문입니다\n\n둘째 문단입니다'&&!g.bar.length);assert.equal(g.rows[0].size,21);assert.equal(g.rows[0].bg,'rgb(18, 58, 99)')}
+ await scroll(8);await expect(claude,'Antigravity part being read',g=>g.bar[0]?.text==='첫 질문입니다\n\n둘째 문단입니다'&&!g.rows.length)
  await scroll(cr+8);{const g=await expect(claude,'Antigravity two rows',g=>g.rows[0]?.text.replace(/\n/g,' ')===whole2&&!g.bar.length);assert(g.rows[0].right<=1)}
  await scroll(1e6);await show(claude,'\r\n$ ls\r\n'.repeat(cr));await expect(claude,'nothing in a shell',g=>!g.rows.length&&!g.bar.length)
  await left(claude);status(claude,'claude','')
