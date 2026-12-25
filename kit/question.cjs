@@ -206,9 +206,14 @@ termios.tcsetattr(0,termios.TCSADRAIN,old); os.write(1,b'\\x1b[?1003l\\x1b[?1006
 
  // Without a transcript the status row's text is used; with neither there is no bar.
  status(codex,'codex','기록 없는 질문',false);await expect(codex,'status row only',g=>['기록 없는 질문'].includes(g.bar[0]?.text))
+ // Zoomed, a question keeps its proportion to the text around it: 13 and 20 of 16 are 81% and 125%.
+ for(const [to,want] of [[13,21*13/16],[20,21*20/16],[8,10.5],[null,21]]){wc.send('terminal:zoom-all',to)
+  const g=await expect(codex,'zoomed to '+to,g=>Math.abs(g.bar[0]?.size-want)<.05),b=g.bar[0],pad=12*want/21
+  assert(Math.abs(b.line/b.size-1.25)<.01&&b.above>=pad-.5&&b.below>=pad-.5&&Math.abs(b.above-b.below)<1.5&&b.hidden<=0,'even when zoomed '+to+JSON.stringify(b))
+  if(to!==8)await shot('question-zoom-'+(to??16))}
  for(const k of [claude,codex]){await type(k,'\x03');await delay(300);fs.rmSync(`${process.env.HOME}/size-${k.slice(-4)}`);assert.deepEqual(await size(k),sizes[k])}
  assert(!w.isVisible())
- console.log('TEST_PASS',JSON.stringify({panes:2,enlarged:true,whole:true,colours:true,mouse:true,follows:true,longScrolls:true,ownPin:true,selection:true,words:true,antigravity:true,otherPrograms:true,button:true,sizeKept:true}))
+ console.log('TEST_PASS',JSON.stringify({panes:2,enlarged:true,whole:true,colours:true,mouse:true,follows:true,longScrolls:true,ownPin:true,selection:true,words:true,antigravity:true,otherPrograms:true,button:true,zoom:true,sizeKept:true}))
 }
 setTimeout(()=>app.exit(7),85000)
 run().then(()=>app.quit(),e=>{console.error('TEST_FAIL',e);app.quit()})
