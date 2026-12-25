@@ -52,7 +52,7 @@ async function run(){
  let n=0
  const show=async(key,bytes)=>{const f=`${process.env.HOME}/frame-${n++}`;fs.writeFileSync(f,bytes);await type(key,f+'\r')}
  const look=key=>js(`const p=${leafOf(key)},s=p.querySelector('.xterm-screen'),r=s.getBoundingClientRect();
-  const of=n=>{const b=n.getBoundingClientRect(),t=n.lastElementChild,c=getComputedStyle(t),k=t.getBoundingClientRect();return {text:t.textContent,size:parseFloat(c.fontSize),weight:c.fontWeight,color:c.color,top:b.top-r.top,height:b.height,above:k.top-b.top,below:b.bottom-k.bottom,bg:getComputedStyle(n).backgroundColor,right:Math.round(k.right-r.right),hidden:n.scrollHeight-n.clientHeight,sideways:n.scrollWidth-n.clientWidth,scroll:n.scrollTop}}
+  const of=n=>{const b=n.getBoundingClientRect(),t=n.lastElementChild,c=getComputedStyle(t),k=t.getBoundingClientRect();return {text:t.textContent,size:parseFloat(c.fontSize),font:c.fontFamily,spacing:parseFloat(c.letterSpacing),line:parseFloat(c.lineHeight),weight:c.fontWeight,color:c.color,top:b.top-r.top,height:b.height,above:k.top-b.top,below:b.bottom-k.bottom,bg:getComputedStyle(n).backgroundColor,right:Math.round(k.right-r.right),hidden:n.scrollHeight-n.clientHeight,sideways:n.scrollWidth-n.clientWidth,scroll:n.scrollTop}}
   return {rows:[...p.querySelectorAll('.orca-plus-question')].map(of),bar:[...p.querySelectorAll('.orca-plus-question-pinned')].map(of),height:r.height}`)
  const expect=async(key,label,test)=>{let got;try{return await until(async()=>{got=await look(key);return test(got)&&got},label)}catch{throw Error(label+' '+JSON.stringify(got))}}
  const shot=async name=>{await delay(500);fs.writeFileSync(`${process.env.HOME}/../${name}.png`,(await wc.capturePage()).toPNG())}
@@ -62,14 +62,14 @@ async function run(){
  const text=r=>r.map(x=>x.text).join('|')
  const wholeRows=(g,rows)=>{const n=g.bar[0].height/(g.height/rows);assert(Math.abs(n-Math.round(n))<.05,'covers whole rows');return Math.round(n)}
 
- // 1. A question on screen is bold and 6 larger, with room above and below; nothing is pinned.
+ // 1. A question on screen is bold and 21 in size, with room above and below; nothing is pinned.
  status(claude,'claude',ask);status(codex,'codex',second)
  await show(claude,frame([...answer(4),...claudeAsk([ask,'src/renderer/index.ts 도 같이 봐줘'],cc),''],claudeBox(cc),cr))
  await show(codex,frame([...answer(4),...codexAsk(['12월 표지를 "겨울의 아침"','보기 좋을 거 같아.'],xc),''],codexBox(xc),xr))
  for(const [key,want,rows,top,lines] of [[claude,ask+'\nsrc/renderer/index.ts 도 같이 봐줘',cr,3,4],[codex,'12월 표지를 "겨울의 아침"\n보기 좋을 거 같아.',xr,3,6]]){
   const g=await expect(key,'questions enlarged',g=>text(g.rows)===want&&!g.bar.length)
   const cell=g.height/rows,b=g.rows[0]
-  assert.equal(b.size,22);assert.equal(b.weight,'700')
+  assert.equal(b.size,21);assert.equal(b.weight,'700')
   assert(b.top>=top*cell&&b.top+b.height<=(top+lines)*cell,'only empty rows are used '+JSON.stringify([b,cell]))
   assert(b.above>=7&&Math.abs(b.above-b.below)<1.5,'even room '+JSON.stringify(b));assert(b.right<=1,'inside the pane')
  }
@@ -90,7 +90,7 @@ async function run(){
  await show(claude,frame([],claudeBox(cc),cr));await show(codex,frame([],codexBox(xc),xr))
  for(const [key,want,rows] of [[claude,full,cr],[codex,second+' 끝까지 보여야 합니다.',xr]]){
   const g=await expect(key,'whole question pinned',g=>g.bar[0]?.text===want&&!g.rows.length),b=g.bar[0]
-  assert.equal(b.size,22);assert.equal(b.weight,'700');assert(Math.abs(b.top)<1);assert(wholeRows(g,rows)<=rows/2)
+  assert.equal(b.size,21);assert.equal(b.weight,'700');assert(Math.abs(b.top)<1);assert(wholeRows(g,rows)<=rows/2)
   assert(b.hidden<=0,'nothing cut '+JSON.stringify(b));assert(b.above>=12&&b.below>=12&&Math.abs(b.above-b.below)<1.5,'even room '+JSON.stringify(b));assert(b.right<=0)
  }
  await shot('question-pinned')
@@ -108,6 +108,12 @@ async function run(){
  await shot('question-long')
  await show(claude,frame([],claudeBox(cc),cr)+E+'5;3H출력');await delay(600);assert((await look(claude)).bar[0].scroll>=moved,'keeps the place')
 
+ // A question the agent broke inside a word is broken between words, in the proportional font.
+ turn('codex','정리하자. 순위1등이면 조회 횟수가 많은 글로 선정하는거잖아. 필요하면 날짜 순서로 변경해.',2);status(codex,'codex','정리하자. 순위1등이면 조회 횟수가 많은 글로 선정하는거잖아. 필요하면 날짜 순서로 변경해.')
+ await show(codex,frame([...answer(4),...codexAsk(['정리하자. 순위1등이면 조회 횟수가 많은 글로 선정하는거잖','아. 필요하면 날짜 순서로 변경해.'],xc),''],codexBox(xc),xr))
+ {const g=await expect(codex,'words kept whole',g=>g.rows[0]?.text.replace(/\n/g,' ')==='정리하자. 순위1등이면 조회 횟수가 많은 글로 선정하는거잖아. 필요하면 날짜 순서로 변경해.'),b=g.rows[0];assert.equal(b.size,21);assert(b.right<=0,'inside the pane');assert(/^Pretendard/.test(b.font)&&b.spacing<0&&Math.abs(b.line/b.size-1.25)<.01,JSON.stringify(b))}
+ await shot('question-words')
+
  // 3. Scrolled up, the agent pins one cut row: the whole question is drawn there instead, selected or not.
  const cut='테두리표시 기능은 잘 구현 되었는데, 너무 진…'
  await show(claude,frame([`${E}38;2;80;80;80;48;2;18;58;99m❯ ${fill(cut,cc-2)}${RESET}`],claudeBox(cc),cr));await show(codex,frame(codexPinned('회의 안건에 추가할 내용을 만들어. 이걸 …',xc),codexBox(xc),xr))
@@ -123,7 +129,7 @@ async function run(){
  status(codex,'codex','기록 없는 질문',false);await expect(codex,'status row only',g=>['기록 없는 질문'].includes(g.bar[0]?.text))
  for(const k of [claude,codex]){await type(k,'\x03');await delay(300);fs.rmSync(`${process.env.HOME}/size-${k.slice(-4)}`);assert.deepEqual(await size(k),sizes[k])}
  assert(!w.isVisible())
- console.log('TEST_PASS',JSON.stringify({panes:2,enlarged:true,whole:true,colours:true,mouse:true,follows:true,longScrolls:true,ownPin:true,selection:true,otherPrograms:true,sizeKept:true}))
+ console.log('TEST_PASS',JSON.stringify({panes:2,enlarged:true,whole:true,colours:true,mouse:true,follows:true,longScrolls:true,ownPin:true,selection:true,words:true,otherPrograms:true,sizeKept:true}))
 }
 setTimeout(()=>app.exit(7),85000)
 run().then(()=>app.quit(),e=>{console.error('TEST_FAIL',e);app.quit()})

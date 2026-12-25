@@ -1,9 +1,9 @@
 diff --git a/src/renderer/src/attention/pane-question-history.ts b/src/renderer/src/attention/pane-question-history.ts
 new file mode 100644
-index 00000000..56122747
+index 00000000..20482afd
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-history.ts
-@@ -0,0 +1,187 @@
+@@ -0,0 +1,193 @@
 +/** Orca+: the full text of what the user asked in a terminal agent's session.
 + *  The status row keeps only the last question, cut at 200 characters, and an Orca restart can empty it;
 + *  the agent's own pinned line is cut to one row. The transcript has every question whole. */
@@ -161,6 +161,12 @@ index 00000000..56122747
 +  return found ?? null
 +}
 +
++/** The question shown on `rows` as it was typed, or null when it is unknown or shown only in part. */
++export function typedQuestion(row: AgentStatusEntry, rows: string[]): string | null {
++  const shown = letters(rows.join(''))
++  return historyOf(row)?.texts.findLast((text) => letters(text) === shown) ?? null
++}
++
 +function isSameQuestion(text: string, prompt: string): boolean {
 +  return prompt.length < STATUS_LIMIT - 1
 +    ? letters(text) === letters(prompt)
@@ -295,10 +301,10 @@ index 00000000..ee018e66
 +}
 diff --git a/src/renderer/src/attention/pane-question-text.ts b/src/renderer/src/attention/pane-question-text.ts
 new file mode 100644
-index 00000000..ae9c354e
+index 00000000..b8a7eaae
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-text.ts
-@@ -0,0 +1,249 @@
+@@ -0,0 +1,285 @@
 +/** Orca+: the user's own questions stand out in a Claude Code or Codex terminal.
 + *  Both agents pin the question of the part being read, but cut it to one row, and drop it at the bottom, where
 + *  the user spends most of the time. Here the whole question is drawn over the top rows in both cases.
@@ -307,10 +313,14 @@ index 00000000..ae9c354e
 +import { useAppStore } from '@/store/index'
 +import { forEachVisibleInternalPane } from '@/lib/pane-manager/pane-manager-registry'
 +import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
-+import { lastQuestion, wholeQuestion } from './pane-question-history'
++import { lastQuestion, typedQuestion, wholeQuestion } from './pane-question-history'
 +import { readScreen, type Block, type Colors, type Screen } from './pane-question-screen'
 +
-+const LARGER_BY = 6
++/** The size of a question, kept a little above the terminal's own when that is zoomed past it. */
++const questionSize = (base: number): number => Math.max(21, base + 3)
++/** A coding font leaves wide gaps between Korean words; the terminal's own font fills in where this one is missing. */
++const FONT = `Pretendard, 'Pretendard Variable', 'Apple SD Gothic Neo'`
++const SPACING = -0.03
 +const LINE = 1.25
 +/** Padding above and below the pinned question. */
 +const PAD = 12
@@ -320,6 +330,8 @@ index 00000000..ae9c354e
 +const SCAN_MS = 250
 +const AGENTS = new Set(['claude', 'codex'])
 +
++/** `whole` is the question as it was typed, when the transcript has it. */
++type Shown = Block & { whole: string | null }
 +type Pinned = { text: string; mark: string; colors: Colors }
 +type Watched = { layer: HTMLElement; drawn: string; colors?: Colors }
 +
@@ -341,13 +353,15 @@ index 00000000..ae9c354e
 +  return row?.agentType && AGENTS.has(row.agentType) ? row : null
 +}
 +
-+function textWidth(text: string, font: string): number {
++/** Width at a size of 1px. */
++function textWidth(text: string, family: string): number {
 +  ruler ??= document.createElement('canvas').getContext('2d')
 +  if (!ruler) {
 +    return 0
 +  }
-+  ruler.font = font
-+  return ruler.measureText(text).width
++  ruler.font = `700 100px ${family}`
++  ruler.letterSpacing = `${SPACING * 100}px`
++  return ruler.measureText(text).width / 100
 +}
 +
 +function element(
@@ -377,16 +391,41 @@ index 00000000..ae9c354e
 +    : null
 +}
 +
-+function drawBlock(block: Block, cell: Cell, base: number, family: string): HTMLElement {
-+  const { texts, mark, colors } = block
++/** Lines of `text` broken between words, or null when a single word is wider than the row. */
++function wrap(text: string, room: number, family: string): string[] | null {
++  const lines: string[] = []
++  for (const paragraph of text.split('\n')) {
++    let line = ''
++    for (const word of paragraph.trimEnd().split(' ')) {
++      const longer = line ? `${line} ${word}` : word
++      if (textWidth(longer, family) <= room) {
++        line = longer
++      } else if (!line || textWidth(word, family) > room) {
++        return null
++      } else {
++        lines.push(line)
++        line = word
++      }
++    }
++    lines.push(line)
++  }
++  return lines
++}
++
++function drawBlock(block: Shown, cell: Cell, base: number, family: string): HTMLElement {
++  const { mark, colors } = block
 +  const top = block.top * cell.height - (block.roomAbove ? cell.height - GAP : 0)
 +  const end = block.end * cell.height + (block.roomBelow ? cell.height - GAP : 0)
 +  const room = cell.room
-+  const widest = Math.max(...texts.map((text) => textWidth(text, `700 100px ${family}`))) / 100
++  // The agent breaks lines inside words; broken between them the question must still fit at full size.
++  const full = questionSize(base)
++  const wrapped = block.whole ? wrap(block.whole, room / full, family) : null
++  const texts = wrapped && wrapped.length * full * LINE <= end - top ? wrapped : block.texts
++  const widest = Math.max(...texts.map((text) => textWidth(text, family)))
 +  // As large as the rows and the longest line allow; never smaller than the terminal's own text.
 +  const size = Math.max(
 +    base,
-+    Math.min(base + LARGER_BY, (end - top) / texts.length, widest > 0 ? room / widest : base)
++    Math.min(full, (end - top) / texts.length, widest > 0 ? room / widest : base)
 +  )
 +  const line = Math.min(size * LINE, (end - top) / texts.length)
 +  const squeeze = Math.min(1, room / (widest * size || 1))
@@ -425,7 +464,7 @@ index 00000000..ae9c354e
 +  base: number,
 +  rows: number
 +): HTMLElement {
-+  const size = base + LARGER_BY
++  const size = questionSize(base)
 +  const bar = element('orca-plus-question-pinned', '', {
 +    ...pinned.colors,
 +    position: 'absolute',
@@ -443,7 +482,8 @@ index 00000000..ae9c354e
 +    element('', pinned.text, {
 +      margin: `0 ${cell.indent / 2}px 0 ${cell.indent}px`,
 +      whiteSpace: 'pre-wrap',
-+      overflowWrap: 'anywhere'
++      overflowWrap: 'anywhere',
++      wordBreak: 'keep-all'
 +    })
 +  )
 +  layer.append(bar)
@@ -477,14 +517,15 @@ index 00000000..ae9c354e
 +    const color = blocks.find(({ top }) => top > 0)?.colors.color ?? entry.colors?.color
 +    entry.colors = { background: blocks[0].colors.background, color: color ?? foreground }
 +  }
++  const family = `${FONT}, ${fontFamily}`
 +  const known = entry.colors ?? {
 +    background: `color-mix(in srgb, ${foreground} 16%, ${theme?.background ?? '#000'})`,
 +    color: foreground
 +  }
 +  const pinned = row && readPinned(row, { blocks, composer }, known)
-+  const shown = blocks.filter(
-+    (block) => block.plain && !(pinned && block.top === 0) && !isSelected(terminal, block)
-+  )
++  const shown = blocks
++    .filter((block) => block.plain && !(pinned && block.top === 0) && !isSelected(terminal, block))
++    .map((block) => ({ ...block, whole: row && typedQuestion(row, block.texts) }))
 +  // Cell size comes from the renderer's inline size, so an unchanged screen costs no layout.
 +  const drawn = JSON.stringify([
 +    shown,
@@ -514,12 +555,13 @@ index 00000000..ae9c354e
 +    zIndex: '5',
 +    overflow: 'hidden',
 +    pointerEvents: 'none',
-+    fontFamily,
-+    fontWeight: '700'
++    fontFamily: family,
++    fontWeight: '700',
++    letterSpacing: `${SPACING}em`
 +  })
 +  const old = entry.layer.querySelector<HTMLElement>('.orca-plus-question-pinned')
 +  const place = old?.lastElementChild?.textContent === pinned?.text ? (old?.scrollTop ?? 0) : 0
-+  entry.layer.replaceChildren(...shown.map((block) => drawBlock(block, cell, fontSize, fontFamily)))
++  entry.layer.replaceChildren(...shown.map((block) => drawBlock(block, cell, fontSize, family)))
 +  if (pinned) {
 +    addPinned(entry.layer, pinned, cell, fontSize, terminal.rows).scrollTop = place
 +  }
