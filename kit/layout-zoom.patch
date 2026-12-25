@@ -46,10 +46,10 @@ index 1d5adb6c5d65b13704ab7fe4d5c66bce0b220b24..5b0b1e0eefaa886bbc6258e71c120eb8
          const focused = webContents.getFocusedWebContents()
          const invokingWindow =
 diff --git a/src/main/menu/register-app-menu.ts b/src/main/menu/register-app-menu.ts
-index eeaeeb82e5b1be91dea7c764ba293454910f89de..418222fa6aac7a555a52f799a3e2934db7c8c857 100644
+index 47459a99cdc09b255f2a83bf46cb6d2dc371868f..ff1532f89be1582a247710bd022d664f76063629 100644
 --- a/src/main/menu/register-app-menu.ts
 +++ b/src/main/menu/register-app-menu.ts
-@@ -243,6 +243,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
+@@ -242,6 +242,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
      submenu: [
        ...createAppMenuReloadAndDevToolsItems({
          forceReloadBindings: actionBindings('app.forceReload'),
@@ -58,7 +58,7 @@ index eeaeeb82e5b1be91dea7c764ba293454910f89de..418222fa6aac7a555a52f799a3e2934d
          toggleFocusedPageDevTools: options.toggleFocusedPageDevTools
        }),
 diff --git a/src/main/startup/main-window/main-process-i18n-menu.ts b/src/main/startup/main-window/main-process-i18n-menu.ts
-index 7b230a8129a9be162d384d0d7a3244200b116190..ae50340b62dea2d6afe108ac8fb990ca39b4bd37 100644
+index 385e7d314a4e8a83bcd9011de7acf3fbd09a610e..45ea550d6dae58d33ed1cf92e351516fe6f6ceb9 100644
 --- a/src/main/startup/main-window/main-process-i18n-menu.ts
 +++ b/src/main/startup/main-window/main-process-i18n-menu.ts
 @@ -1,3 +1,4 @@
@@ -74,7 +74,7 @@ index 7b230a8129a9be162d384d0d7a3244200b116190..ae50340b62dea2d6afe108ac8fb990ca
    isFullTrustWindowSender,
    onAppWindowsChanged,
    type AppWindowEntry
-@@ -107,6 +109,18 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
+@@ -109,6 +111,18 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
    await setMainUiLanguage(settingsSource.getSettings().uiLanguage)
    logStartupMilestone('i18n-ready')
    wireWindowMenuRegistrySync()
@@ -94,10 +94,10 @@ index 7b230a8129a9be162d384d0d7a3244200b116190..ae50340b62dea2d6afe108ac8fb990ca
      appMenuLabel: state.devInstanceIdentity?.name ?? app.name,
      ...getAppMenuQuitHandlers(),
 diff --git a/src/main/window/app-window-registry.ts b/src/main/window/app-window-registry.ts
-index 444da47cb6611f39500a87b31056cf9694984a51..167cfd8b8d77d1f62e2ea6f5c4427c30918f2da2 100644
+index 0ec429f6125ec66b0631c8f81e9894c8eaf08a49..321382ee994f45d839c282bce45c5503ca94023e 100644
 --- a/src/main/window/app-window-registry.ts
 +++ b/src/main/window/app-window-registry.ts
-@@ -92,6 +92,47 @@ export function assertAppWindowKeyAvailable(kind: AppWindowKind, windowKey: stri
+@@ -94,6 +94,47 @@ export function assertAppWindowKeyAvailable(kind: AppWindowKind, windowKey: stri
    }
  }
  
@@ -145,8 +145,8 @@ index 444da47cb6611f39500a87b31056cf9694984a51..167cfd8b8d77d1f62e2ea6f5c4427c30
  export function registerAppWindow(
    window: BrowserWindow,
    options: { kind: AppWindowKind; restore: AppWindowRestore; windowKey?: string }
-@@ -125,6 +166,47 @@ export function registerAppWindow(
-     }
+@@ -131,6 +172,47 @@ export function registerAppWindow(
+     window.on('focus', onFocus)
    }
  
 +  const handleTerminalShortcuts = (event: Electron.Event, input: Electron.Input): void => {
@@ -193,7 +193,7 @@ index 444da47cb6611f39500a87b31056cf9694984a51..167cfd8b8d77d1f62e2ea6f5c4427c30
    const onRendererGone = (): void => {
      if (entriesByWebContentsId.get(entry.webContentsId) === entry) {
        crashedWebContentsIds.add(entry.webContentsId)
-@@ -146,6 +228,7 @@ export function registerAppWindow(
+@@ -152,6 +234,7 @@ export function registerAppWindow(
      }
      unregistered = true
      if (typeof contents.off === 'function') {
@@ -202,10 +202,10 @@ index 444da47cb6611f39500a87b31056cf9694984a51..167cfd8b8d77d1f62e2ea6f5c4427c30
        contents.off('did-finish-load', onRendererLoaded)
      }
 diff --git a/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts b/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
-index 4d7f6d6b486390c68e812804532d5bf2df86fb0c..db082d56eb7ce425669412ee156095478d68006f 100644
+index 39f7e0b3c9ceadcd8c378c79fa55f3fc67f33969..94f4dbb2b331928e6c09a2e6c643a0c6866c44ce 100644
 --- a/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
 +++ b/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
-@@ -95,6 +95,19 @@ export const uiClipboardAndWindowControlsApi = {
+@@ -96,6 +96,19 @@ export const uiClipboardAndWindowControlsApi = {
    replyAgentPaneActivity: (reply: AgentPaneActivityReply): void => {
      ipcRenderer.send('ui:agentPaneActivityReply', reply)
    },
@@ -226,10 +226,10 @@ index 4d7f6d6b486390c68e812804532d5bf2df86fb0c..db082d56eb7ce425669412ee15609547
      const listener = (_event: Electron.IpcRendererEvent, direction: 'in' | 'out' | 'reset') =>
        callback(direction)
 diff --git a/src/preload/api/window-ui/ui-command-event-api.ts b/src/preload/api/window-ui/ui-command-event-api.ts
-index ea53ee279d3bf07a87c7a17dc9ec04faae312ac2..d38a3367cc12b13ba43e5a09dae1d0bc07120d53 100644
+index 165106507d74bc2f64c8da98c509f45e2287dc9b..6437b10336a1a825833c8bfffc8c9c06a245b09c 100644
 --- a/src/preload/api/window-ui/ui-command-event-api.ts
 +++ b/src/preload/api/window-ui/ui-command-event-api.ts
-@@ -303,6 +303,9 @@ export type UiCommandEventApi = {
+@@ -305,6 +305,9 @@ export type UiCommandEventApi = {
    onWorkspaceSleep: (callback: (notice: WorkspaceSleepNotice) => void) => () => void
    onProjectMovePause?: (callback: (request: ProjectMovePauseRequest) => void) => () => void
    respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
@@ -240,10 +240,10 @@ index ea53ee279d3bf07a87c7a17dc9ec04faae312ac2..d38a3367cc12b13ba43e5a09dae1d0bc
    onSystemResumed: (callback: () => void) => () => void
  } & SleepingMailUiApi
 diff --git a/src/renderer/src/components/settings/shortcuts/keybinding-title-copy.ts b/src/renderer/src/components/settings/shortcuts/keybinding-title-copy.ts
-index f3f605a0e6dfe74f39b3d44d207a29c9235aed96..4ecd9cf9f60d7941b7790fec6bb358f3124d7912 100644
+index 5fdb7d45f466010d6ff007df6d7b92dbd8d44f90..2e076bab41ec14b2e5c32b80572481d67fedbd73 100644
 --- a/src/renderer/src/components/settings/shortcuts/keybinding-title-copy.ts
 +++ b/src/renderer/src/components/settings/shortcuts/keybinding-title-copy.ts
-@@ -76,6 +76,10 @@ const STATIC_TITLE_COPY = {
+@@ -77,6 +77,10 @@ const STATIC_TITLE_COPY = {
    'tab.close': () => translate('keybindings.title.tabClose', 'Close active tab'),
    'tab.closeAll': () => translate('keybindings.title.tabCloseAll', 'Close all editor tabs'),
    'tab.rename': () => translate('keybindings.title.tabRename', 'Rename active tab'),
@@ -506,7 +506,7 @@ index 7ae778788d329d482d7825a126f1d003fdf6405a..3e0a372ba33140c65e592f8d4862a5b0
      tabId,
      worktreeId,
 diff --git a/src/renderer/src/components/terminal-pane/mounting/terminal-pane-created-handler.ts b/src/renderer/src/components/terminal-pane/mounting/terminal-pane-created-handler.ts
-index d7e280aeb3a0a046d462f2b9d74e102f268223c8..b8e45259fb8bc2ce777fa6ef7a67d952b5c26b5b 100644
+index c2eecb011e328c3a8be74d80f3db97c20cf1ae52..24990c3b88b928d654c81aee8bfc8a554334d696 100644
 --- a/src/renderer/src/components/terminal-pane/mounting/terminal-pane-created-handler.ts
 +++ b/src/renderer/src/components/terminal-pane/mounting/terminal-pane-created-handler.ts
 @@ -1,3 +1,4 @@
@@ -578,7 +578,7 @@ index d4f2528b64603cb2a0b59698c2b54d8a2b10b2ff..5e663e20085668458ed878642184381f
      subscribeTerminalZoom((direction) => {
        const store = useAppStore.getState()
 diff --git a/src/renderer/src/lib/app-commands/app-command-handlers.ts b/src/renderer/src/lib/app-commands/app-command-handlers.ts
-index e4827e19739461edf164b8ed69a4c5b7189f1345..8755e2f4467cd55f2c3ed1c9ed6eaa5effbb3851 100644
+index e4d76bee79df20a4402f0023c427fda27e012225..a5181aaaf8cefb1ad167d763298580735342ecf4 100644
 --- a/src/renderer/src/lib/app-commands/app-command-handlers.ts
 +++ b/src/renderer/src/lib/app-commands/app-command-handlers.ts
 @@ -15,7 +15,6 @@ import {
@@ -599,7 +599,7 @@ index e4827e19739461edf164b8ed69a4c5b7189f1345..8755e2f4467cd55f2c3ed1c9ed6eaa5e
  import type {
    KeybindingActionId,
    KeybindingContext,
-@@ -211,20 +210,7 @@ export function createAppCommandHandlers(
+@@ -212,20 +211,7 @@ export function createAppCommandHandlers(
          return claim('floatingWorkspace.maximize', openFloatingWorkspaceMaximized)
        }
      ],
@@ -770,7 +770,7 @@ index 0000000000000000000000000000000000000000..82a5bb62d2cba4e2e5dceeece2399955
 +  return true
 +}
 diff --git a/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts b/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts
-index ffc37bde07aad92cae5a8656e6069d10a6e22b01..0c520e36827c5bcd3edb1e758db35cb0f4a498c6 100644
+index db81d2d73aaa7d8a93095732281f9ded9072a988..8e8a9fbe3b8339e5a93ddfc7608cb2c7214e54fb 100644
 --- a/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts
 +++ b/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts
 @@ -12,7 +12,11 @@ import {
@@ -786,7 +786,7 @@ index ffc37bde07aad92cae5a8656e6069d10a6e22b01..0c520e36827c5bcd3edb1e758db35cb0
  import { serverTabCount } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
  import { tabOrderAnchor } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
  
-@@ -188,11 +192,28 @@ export function setGroupRatioThroughLayoutOwner(
+@@ -206,11 +210,28 @@ export function setGroupRatioThroughLayoutOwner(
    // Send split identity with the ratio so main refuses it if this path now names another split.
    const intent = layout && splitRatioIntentAt(layout, nodePath, ratio)
    if (intent && layout !== state.layoutByWorktree[worktreeId]) {
@@ -822,10 +822,10 @@ index ffc37bde07aad92cae5a8656e6069d10a6e22b01..0c520e36827c5bcd3edb1e758db35cb0
 +  )
 +}
 diff --git a/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts b/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts
-index e82533e1f10666b591b676b6dcc617845b6fa4bf..d25f7b418697ca518997ebc967de3bd1101c6788 100644
+index 89bbb38e9d8c6c617899a7b6556d76cc871762a8..f4324323f8f3384a9068bc582e5c5a4e9459b7da 100644
 --- a/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts
 +++ b/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts
-@@ -185,6 +185,7 @@ export type TabsSlice = {
+@@ -187,6 +187,7 @@ export type TabsSlice = {
      }
    ) => boolean
    setTabGroupSplitRatio: (worktreeId: string, nodePath: string, ratio: number) => void
@@ -939,7 +939,7 @@ index 9b157787c187ed013cb74467f076029b2d536e94..5466e848be56950c3c4ee777d2a53ab6
      id: 'terminal.focusPreviousPane',
      title: 'Focus previous pane',
 diff --git a/src/shared/keybindings/types.ts b/src/shared/keybindings/types.ts
-index 82b59fc236bb1c60f4c7db4aee89d29cd0e0406d..3224317f470d0993a12ada57d72f56d442126d9a 100644
+index e81d9039ec0b4436a5dcbe3158b5eae6d270369c..886809b926e3b25980b55bf466f80cd95a49fb64 100644
 --- a/src/shared/keybindings/types.ts
 +++ b/src/shared/keybindings/types.ts
 @@ -73,6 +73,8 @@ export type KeybindingActionId =

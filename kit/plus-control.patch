@@ -1,5 +1,5 @@
 diff --git a/config/scripts/native-build/macos/build-computer-macos.mjs b/config/scripts/native-build/macos/build-computer-macos.mjs
-index 40cb3bea..6cb59777 100644
+index 40cb3bea86572513587e78a8162ca32a623c27c9..6cb597777e68ccc6512506d492d0d21682dbffc8 100644
 --- a/config/scripts/native-build/macos/build-computer-macos.mjs
 +++ b/config/scripts/native-build/macos/build-computer-macos.mjs
 @@ -16,7 +16,7 @@ const entitlementsPath = path.join(
@@ -12,19 +12,20 @@ index 40cb3bea..6cb59777 100644
  const universalTriples = ['arm64-apple-macosx', 'x86_64-apple-macosx']
  
 diff --git a/native/computer-use-macos/Sources/OrcaComputerUseMacOS/main.swift b/native/computer-use-macos/Sources/OrcaComputerUseMacOS/main.swift
-index 02d6464b..c6fe6650 100644
+index 55469ecd50192b48a9243e59584a55e25ef41a4d..58647268f4fc459b10f33ca5d7653a08689dde42 100644
 --- a/native/computer-use-macos/Sources/OrcaComputerUseMacOS/main.swift
 +++ b/native/computer-use-macos/Sources/OrcaComputerUseMacOS/main.swift
-@@ -5663,6 +5663,17 @@ private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
-         }
-         return isSignedBySameTeam(auditToken: auditToken, expectedTeamId: expectedTeamId)
+@@ -5675,6 +5675,18 @@ private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
+             expectedIdentifier: isBunSidecar ? AgentPeerCommandPolicy.bunRuntimeSigningIdentifier : nil
+         )
      }
 +    if Bundle.main.bundleIdentifier == "com.visionhub.orca-widths.computer-use" {
 +        guard let parent = parentProcessId(pid),
 +              let host = NSRunningApplication(processIdentifier: parent),
 +              let hostId = host.bundleIdentifier,
 +              let hostPath = executableOfLocalProcess(parent),
-+              let peerPath = executableOfLocalProcess(pid) else { return false }
++              let peerPath = executableOfLocalProcess(pid),
++              let command = processCommand(pid) else { return false }
 +        let root = Bundle.main.bundleURL.deletingLastPathComponent()
 +            .deletingLastPathComponent().deletingLastPathComponent().resolvingSymlinksInPath().path
 +        return OrcaPlusHost.matches(bundleId: hostId, root: root, host: hostPath,
@@ -33,8 +34,8 @@ index 02d6464b..c6fe6650 100644
      // Dev helpers (ad-hoc or locally signed) are driven by an ad-hoc Electron, so they match bundle ids.
      if isTrustedOrcaApplication(pid) {
          return true
-@@ -5671,6 +5682,13 @@ private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
-     return isTrustedOrcaApplication(parentPid)
+@@ -5712,6 +5724,13 @@ private func processArgumentBytes(_ pid: pid_t) -> [UInt8]? {
+     return Array(buffer.prefix(size))
  }
  
 +private func executableOfLocalProcess(_ pid: pid_t) -> String? {
@@ -48,7 +49,7 @@ index 02d6464b..c6fe6650 100644
      guard let app = NSRunningApplication(processIdentifier: pid),
            let bundleId = app.bundleIdentifier
 diff --git a/native/computer-use-macos/Sources/OrcaComputerUseMacOSCore/TrustedOrcaApplication.swift b/native/computer-use-macos/Sources/OrcaComputerUseMacOSCore/TrustedOrcaApplication.swift
-index d1b91ebe..41e1bc48 100644
+index d1b91ebe356c64caa25100c6da635dd3e1f4b0de..41e1bc48804d335f7a949506fe002f8dca95904b 100644
 --- a/native/computer-use-macos/Sources/OrcaComputerUseMacOSCore/TrustedOrcaApplication.swift
 +++ b/native/computer-use-macos/Sources/OrcaComputerUseMacOSCore/TrustedOrcaApplication.swift
 @@ -10,6 +10,20 @@ public enum TrustedOrcaApplication {
@@ -74,7 +75,7 @@ index d1b91ebe..41e1bc48 100644
      /// The Team ID a peer must carry, or nil when the helper falls back to bundle-id matching.
 diff --git a/native/computer-use-macos/Tests/OrcaComputerUseMacOSTests/OrcaPlusHostTests.swift b/native/computer-use-macos/Tests/OrcaComputerUseMacOSTests/OrcaPlusHostTests.swift
 new file mode 100644
-index 00000000..c522ae19
+index 0000000000000000000000000000000000000000..c522ae190f8b6602896d0fa3c2ecf15cfb4b2dd6
 --- /dev/null
 +++ b/native/computer-use-macos/Tests/OrcaComputerUseMacOSTests/OrcaPlusHostTests.swift
 @@ -0,0 +1,21 @@
@@ -100,7 +101,7 @@ index 00000000..c522ae19
 +    }
 +}
 diff --git a/resources/darwin/bin/orca b/resources/darwin/bin/orca
-index c2b23b7c..2d063ac3 100755
+index 8b55951e3e3b3ec2c7535c8c2761a4b209060be9..9bfa33cc989d690ee5218e1be753e9c46a1ea640 100755
 --- a/resources/darwin/bin/orca
 +++ b/resources/darwin/bin/orca
 @@ -39,7 +39,7 @@ if [ -z "$APP_PATH" ]; then

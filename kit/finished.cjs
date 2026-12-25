@@ -127,6 +127,26 @@ async function run(){
  await sameBlue([],'restored agent exits')
  for(const k of [order[0],order[2]])status(k,'done')
  await sameBlue([],'restored ends')
+ // Work that ended while Orca was closed sent no signal. A working agent redraws its screen; a still one is done.
+ {const [still,,busy]=order,ptyOf=k=>js(`return ${leafOf(k)}.dataset.ptyId`)
+  const agent=async(k,code)=>{const id=await ptyOf(k);await js(`window.api.pty.write(${JSON.stringify(id)},${JSON.stringify('clear; "$HOME/claude" -e "'+code+'"\r')})`);await until(()=>js(`return window.api.pty.getForegroundProcess(${JSON.stringify(id)}).then(p=>/(^|\\/)claude$/.test(p??''))`),'agent for '+k);return id}
+  await delay(3000);for(const k of [still,busy,order[1]]){await click(k);await delay(60)}
+  await until(async()=>(await glowing()).length===0,'gold seen before the restart')
+  const ids=[await agent(still,"console.log('done');setTimeout(()=>{},90000)"),await agent(busy,"let s=0;setInterval(()=>process.stdout.write('\\x0dWorking '+(++s)+'s'),1000)")]
+  const before=rung.length,again=k=>held(k,1000,{mainAgent:{state:'working',stateStartedAt:Date.now()-1000},restoredUnconfirmed:true})
+  again(still);again(busy);await sameBlue([still,busy],'both blue at first')
+  await until(async()=>(await glowing()).includes(still),'work that ended while closed turns gold')
+  await sameBlue([busy],'the working one stays blue');await delay(6000);await sameBlue([busy],'and keeps its blue')
+  assert(!(await glowing()).includes(busy));assert.equal(rung.length,before,'no late finish sound')
+  await click(still);await until(async()=>!(await glowing()).includes(still),'seen');await delay(1000);await sameBlue([busy],'no blue again after a look')
+  status(still,'working');await sameBlue([still,busy],'new work is blue')
+  // Orca reports no finish for a turn it did not see begin, whether or not the agent spoke up in between.
+  held(busy,8000,{mainAgent:{state:'working',stateStartedAt:Date.now()-8000}});await delay(700);await sameBlue([still,busy],'confirmed and still blue')
+  status(busy,'done');await until(async()=>(await glowing()).includes(busy),'work from before the restart ends in gold')
+  await click(busy);await until(async()=>!(await glowing()).includes(busy),'that gold goes out as any other');await delay(3500);assert(!(await glowing()).includes(busy),'and does not come back')
+  for(const id of ids)await js(`window.api.pty.write(${JSON.stringify(id)},'\\x03')`)
+  for(const k of [still])status(k,'done')
+  await sameBlue([],'both end');await delay(3000);for(const k of [still,busy]){await click(k);await delay(60)}}
  // An unvisited gold waits under the blue.
  await click(order[0]);await click(order[1]);await click(order[0])
  await finish(order[3]);await until(async()=>(await glowing()).includes(order[3]),'gold first')
@@ -177,7 +197,7 @@ async function run(){
  worker(one,'working','completed');await sameBlue([one],'a settled worker used for something else leaves its old sender alone')
  worker(one,'done','completed');await sameBlue([],'workers end')
  assert(!w.isVisible())
- console.log('TEST_PASS',JSON.stringify({panes:order.length,glow:2,stays:true,passThrough:true,click:true,dwell:true,typing:true,newWork:true,tabs:true,background:true,atOnce:true,clickKeeps:true,scheduled:true,goldReturns:true,restored:true,sameLook:true,cross:true,workers:true,escape:true,rung:rung.length}))
+ console.log('TEST_PASS',JSON.stringify({panes:order.length,glow:2,stays:true,passThrough:true,click:true,dwell:true,typing:true,newWork:true,tabs:true,background:true,atOnce:true,clickKeeps:true,scheduled:true,goldReturns:true,restored:true,endedWhileClosed:true,endedAfterRestart:true,sameLook:true,cross:true,workers:true,escape:true,rung:rung.length}))
 }
 setTimeout(()=>app.exit(7),85000)
 run().then(()=>app.quit(),e=>{console.error('TEST_FAIL',e);app.quit()})

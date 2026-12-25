@@ -1,0 +1,165 @@
+diff --git a/src/renderer/src/attention/pane-question-antigravity.ts b/src/renderer/src/attention/pane-question-antigravity.ts
+index d95c054a1b09921581b09b1264ce6f21c78a38e0..8c8be5fff2913a89a9ae109ffcfabd3940f2554d 100644
+--- a/src/renderer/src/attention/pane-question-antigravity.ts
++++ b/src/renderer/src/attention/pane-question-antigravity.ts
+@@ -2,7 +2,7 @@
+  *  scrolling terminal, a question as bold blue text after "> " with no band, and its input box as an
+  *  unbold ">" between two rules. */
+ import type { IBuffer, IBufferCell, IBufferLine, Terminal } from '@xterm/xterm'
+-import type { Block, Screen } from './pane-question-screen'
++import { rowText, type Block, type Screen } from './pane-question-screen'
+ 
+ const BLUE = 4
+ /** How far above the view the question of the part being read is looked for. */
+@@ -16,8 +16,8 @@ function startsQuestion(line: IBufferLine | undefined): boolean {
+   return first?.getChars() === '>' && isQuestionCell(first)
+ }
+ 
+-function continuesQuestion(line: IBufferLine | undefined): boolean {
+-  const text = line?.translateToString(true) ?? ''
++function continuesQuestion(line: IBufferLine | undefined, cols: number): boolean {
++  const text = rowText(line, cols)
+   const indent = text.length - text.trimStart().length
+   return indent >= 2 && indent < text.length && isQuestionCell(line?.getCell(indent))
+ }
+@@ -31,7 +31,10 @@ function readQuestion(
+   y: number,
+   cols: number
+ ): { texts: string[]; whole: string } {
+-  const textAt = (row: number): string | undefined => buffer.getLine(row)?.translateToString(true)
++  const textAt = (row: number): string | undefined => {
++    const line = buffer.getLine(row)
++    return line && rowText(line, cols)
++  }
+   const texts: string[] = []
+   let row = y
+   do {
+@@ -47,7 +50,7 @@ function readQuestion(
+     while (textAt(row)?.trim() === '') {
+       row += 1
+     }
+-  } while (continuesQuestion(buffer.getLine(row)))
++  } while (continuesQuestion(buffer.getLine(row), cols))
+   const whole = texts.reduce((text, line, index) => {
+     const word = 1 + cells(line.trimStart().split(' ', 1)[0])
+     // A row that had space left for the next word was ended by the user.
+@@ -66,7 +69,7 @@ export function* questionsFrom(terminal: Terminal, from: number, step: 1 | -1):
+   const end = buffer.baseY + terminal.rows
+   for (let y = from, n = 0; y >= 0 && y < end && n < REACH; y += step, n += 1) {
+     if (startsQuestion(buffer.getLine(y))) {
+-      const above = buffer.getLine(y - 1)?.translateToString(true).trim() ?? ''
++      const above = rowText(buffer.getLine(y - 1), terminal.cols).trim()
+       const line = /^─+$/.test(above) ? y - 1 : y
+       const { texts, whole } = readQuestion(buffer, y, terminal.cols)
+       yield { line, rows: y + texts.length - line, whole }
+@@ -78,7 +81,7 @@ export function readAntigravityScreen(terminal: Terminal): Screen {
+   const { cols, rows } = terminal
+   const buffer = terminal.buffer.active
+   const from = buffer.viewportY
+-  const textAt = (y: number): string => buffer.getLine(y)?.translateToString(true).trim() ?? ''
++  const textAt = (y: number): string => rowText(buffer.getLine(y), cols).trim()
+   const blocks: Block[] = []
+   for (let y = from; y < from + rows; y += 1) {
+     if (!startsQuestion(buffer.getLine(y))) {
+diff --git a/src/renderer/src/attention/pane-question-buttons.ts b/src/renderer/src/attention/pane-question-buttons.ts
+index 4622ab919e3699c3a7d002863fc90cd98c1ebdae..44409a51085c56ed277ce112aafc93a4dcbe6bec 100644
+--- a/src/renderer/src/attention/pane-question-buttons.ts
++++ b/src/renderer/src/attention/pane-question-buttons.ts
+@@ -2,15 +2,14 @@
+ import type { Terminal } from '@xterm/xterm'
+ import { BORDER, COLORS } from './pane-question-draw'
+ import { jumpToQuestion, type RowsOf } from './pane-question-jump'
+-import type { Screen } from './pane-question-screen'
++import { rowText, type Screen } from './pane-question-screen'
+ 
+ /** The row above the input box: a line across the pane or an empty row, so nothing is covered there.
+  *  Where the terminal itself scrolls it is the box's place at the bottom, so the buttons stay put for a second press. */
+ export function findRowAboveInput(terminal: Terminal, { blocks }: Screen): number | null {
+   const buffer = terminal.buffer.active
+   const isAtBottom = buffer.viewportY === buffer.baseY
+-  const textAt = (y: number): string =>
+-    buffer.getLine(buffer.baseY + y)?.translateToString(true) ?? ''
++  const textAt = (y: number): string => rowText(buffer.getLine(buffer.baseY + y), terminal.cols)
+   for (let y = terminal.rows - 1; y > 0; y -= 1) {
+     const isQuestion = isAtBottom && blocks.some(({ top, end }) => y >= top && y < end)
+     if (!isQuestion && /^\s{0,4}[❯›>!]/.test(textAt(y))) {
+diff --git a/src/renderer/src/attention/pane-question-jump.ts b/src/renderer/src/attention/pane-question-jump.ts
+index ddf83215d1da77a59c47e22c2767b93f1483de7b..f549c54c0631c745809e7997d88ff2da3e50edf9 100644
+--- a/src/renderer/src/attention/pane-question-jump.ts
++++ b/src/renderer/src/attention/pane-question-jump.ts
+@@ -3,7 +3,7 @@
+  *  and click that pin; down, scroll on until the next question comes up. Antigravity scrolls in the terminal itself. */
+ import type { Terminal } from '@xterm/xterm'
+ import { questionsFrom } from './pane-question-antigravity'
+-import { readScreen, type Block } from './pane-question-screen'
++import { readScreen, rowText, type Block } from './pane-question-screen'
+ 
+ /** Rows the band of a question takes. */
+ export type RowsOf = (text: string) => number
+@@ -17,14 +17,14 @@ const ANSWER_MS = 450
+ 
+ const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms))
+ 
+-const rowText = (terminal: Terminal, y: number): string => {
++const textAt = (terminal: Terminal, y: number): string => {
+   const buffer = terminal.buffer.active
+-  return buffer.getLine(buffer.viewportY + y)?.translateToString(true) ?? ''
++  return rowText(buffer.getLine(buffer.viewportY + y), terminal.cols)
+ }
+ 
+ /** The upper part of the view, which stays still while an agent writes below it. */
+ const topOf = (terminal: Terminal): string =>
+-  Array.from({ length: Math.ceil(terminal.rows / 3) }, (_, y) => rowText(terminal, y)).join('\n')
++  Array.from({ length: Math.ceil(terminal.rows / 3) }, (_, y) => textAt(terminal, y)).join('\n')
+ 
+ /** Presses, scrolls and releases as the terminal itself would report them. */
+ function mouse(terminal: Terminal, button: number, x: number, y: number, end = 'M'): void {
+@@ -145,7 +145,7 @@ export const SLACK = 2
+ const SEARCH_MS = 10_000
+ 
+ const viewOf = (terminal: Terminal): string[] =>
+-  Array.from({ length: Math.ceil((terminal.rows * 2) / 3) }, (_, y) => rowText(terminal, y))
++  Array.from({ length: Math.ceil((terminal.rows * 2) / 3) }, (_, y) => textAt(terminal, y))
+ 
+ /** How many rows down `after` is from `before`; null when that cannot be told for sure. */
+ function movedBy(before: string[], after: string[]): number | null {
+@@ -190,7 +190,7 @@ const questionsIn = (terminal: Terminal): Block[] => {
+ /** Both agents offer a way back down as long as there is more below. Their wording may change, so its absence alone
+  *  proves nothing. */
+ const offersMore = (terminal: Terminal): boolean =>
+-  Array.from({ length: terminal.rows }, (_, y) => rowText(terminal, y)).some((text) =>
++  Array.from({ length: terminal.rows }, (_, y) => textAt(terminal, y)).some((text) =>
+     /(jump|back) to bottom|new messages?/i.test(text)
+   )
+ 
+diff --git a/src/renderer/src/attention/pane-question-screen.ts b/src/renderer/src/attention/pane-question-screen.ts
+index 546c73be27deb54d06fe98a1af649d765542006f..a1c0592676a5ae915cd4f0d251f550096299116b 100644
+--- a/src/renderer/src/attention/pane-question-screen.ts
++++ b/src/renderer/src/attention/pane-question-screen.ts
+@@ -1,5 +1,5 @@
+ /** Orca+: finds the user's own questions on a Claude Code or Codex screen. */
+-import type { IBufferCell, Terminal } from '@xterm/xterm'
++import type { IBufferCell, IBufferLine, Terminal } from '@xterm/xterm'
+ 
+ /** Rows `top` to `end` share the question's band; `texts` are its lines without the empty band rows around them. */
+ export type Block = {
+@@ -21,6 +21,10 @@ export type Screen = {
+   last?: string
+ }
+ 
++/** The text of a row as far as the pane shows it: a narrowed terminal keeps the old cells beyond its edge. */
++export const rowText = (line: IBufferLine | undefined, cols: number): string =>
++  line?.translateToString(true, 0, cols) ?? ''
++
+ /** Whether one background runs from the left edge to the right one; agents may leave the last cells out. */
+ function isPlainBand(cells: (x: number) => IBufferCell | undefined, cols: number): boolean {
+   const first = cells(0)
+@@ -52,7 +56,7 @@ export function readScreen(terminal: Terminal): Screen {
+       mark: first?.getChars() ?? '',
+       dim: Boolean(first?.isDim()),
+       band: first?.isBgRGB() ? first.getBgColor() : null,
+-      text: line?.translateToString(true) ?? ''
++      text: rowText(line, cols)
+     }
+   })
+   const isMark = (y: number): boolean => lines[y].mark === '❯' || lines[y].mark === '›'

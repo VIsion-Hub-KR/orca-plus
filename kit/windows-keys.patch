@@ -1,0 +1,209 @@
+diff --git a/src/main/startup/main-window/main-process-i18n-menu.ts b/src/main/startup/main-window/main-process-i18n-menu.ts
+index 45ea550d6dae58d33ed1cf92e351516fe6f6ceb9..0802c711eb06421b1b7dd7d1746d6673b846e73e 100644
+--- a/src/main/startup/main-window/main-process-i18n-menu.ts
++++ b/src/main/startup/main-window/main-process-i18n-menu.ts
+@@ -111,13 +111,15 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {
+   await setMainUiLanguage(settingsSource.getSettings().uiLanguage)
+   logStartupMilestone('i18n-ready')
+   wireWindowMenuRegistrySync()
+-  if (process.platform === 'darwin') {
++  const shortcutPlatform = process.platform
++  if (shortcutPlatform === 'darwin' || shortcutPlatform === 'win32') {
++    const mod = shortcutPlatform === 'darwin' ? { metaKey: true } : { ctrlKey: true }
+     configureTerminalShortcuts(
+       (code) =>
+         keybindingMatchesAction(
+           code === 'KeyI' ? 'tab.equalizeGroupWidths' : 'tab.equalizeGroupHeights',
+-          { code, key: code === 'KeyI' ? 'i' : 'o', metaKey: true, altKey: true },
+-          'darwin',
++          { code, key: code === 'KeyI' ? 'i' : 'o', ...mod, altKey: true },
++          shortcutPlatform,
+           state.core.keybindings?.getOverrides()
+         ),
+       () => settingsSource.getSettings().terminalFontSize ?? 14
+diff --git a/src/main/window/app-window-registry.ts b/src/main/window/app-window-registry.ts
+index 17ec31732c0f4a22051b4f4db5d74314cfefa65f..2c8b3213b29fa47c4b85d3b49d99ec1427446a6b 100644
+--- a/src/main/window/app-window-registry.ts
++++ b/src/main/window/app-window-registry.ts
+@@ -1,5 +1,6 @@
+ import { randomUUID } from 'node:crypto'
+ import { BrowserWindow, type WebContents } from 'electron'
++import { terminalShortcutChord } from './terminal-shortcut-chord'
+ 
+ export type FullAppWindowKind = 'main' | 'project' | 'bot' | 'workspace' | 'tab'
+ export type CompanionAppWindowKind = 'dashboard' | 'space'
+@@ -119,22 +120,6 @@ function sharedFontTarget(direction: 'in' | 'out' | 'reset'): number | null {
+   return size
+ }
+ 
+-function allPaneZoomDirection(code: string, shift: boolean): 'in' | 'out' | 'reset' | null {
+-  if (code === 'Equal' || code === 'NumpadAdd') {
+-    return 'in'
+-  }
+-  if (shift) {
+-    return null
+-  }
+-  if (code === 'Minus' || code === 'NumpadSubtract') {
+-    return 'out'
+-  }
+-  if (code === 'Digit0' || code === 'Numpad0') {
+-    return 'reset'
+-  }
+-  return null
+-}
+-
+ export function registerAppWindow(
+   window: BrowserWindow,
+   options: { kind: AppWindowKind; restore: AppWindowRestore; windowKey?: string }
+@@ -180,51 +165,36 @@ export function registerAppWindow(
+     }
+   }
+   const handleTerminalShortcuts = (event: Electron.Event, input: Electron.Input): void => {
+-    if (
+-      process.platform !== 'darwin' ||
+-      event.defaultPrevented ||
+-      input.type !== 'keyDown' ||
+-      !input.alt ||
+-      input.control
+-    ) {
+-      return
+-    }
+-    // Option+Tab walks the visible panes; Shift reverses. Main owns it so IME and xterm never see it.
+-    if (!input.meta && input.code === 'Tab') {
+-      event.preventDefault()
+-      contents.send('terminal:cycle-panes', input.shift ? -1 : 1)
++    if (event.defaultPrevented || input.type !== 'keyDown') {
+       return
+     }
+-    if (!input.meta) {
+-      // Option+G and Option+B lead to the question above and below; physical keys, so Korean input works too.
+-      if (canJumpToQuestion && !input.shift && (input.code === 'KeyG' || input.code === 'KeyB')) {
+-        event.preventDefault()
+-        if (!input.isAutoRepeat) {
+-          contents.send('terminal:jump-to-question', input.code === 'KeyG' ? -1 : 1)
+-        }
+-      }
+-      return
+-    }
+-    // Only these physical chords may bypass the editor and IME capture guards.
+-    const code = input.code
+-    if (!input.shift && (code === 'KeyI' || code === 'KeyO') && groupShortcut(code)) {
+-      event.preventDefault()
+-      contents.send('terminal:equalize-groups', code === 'KeyI' ? 'horizontal' : 'vertical')
+-      return
+-    }
+-    const direction = allPaneZoomDirection(input.code, input.shift)
+-    if (!direction) {
++    const chord = terminalShortcutChord(input, process.platform)
++    if (
++      !chord ||
++      (chord.kind === 'jump-to-question' && !canJumpToQuestion) ||
++      (chord.kind === 'equalize-groups' && !groupShortcut(chord.code))
++    ) {
+       return
+     }
+     event.preventDefault()
+-    const size = sharedFontTarget(direction)
+-    for (const target of fullAppWindows()) {
+-      if (!isAppWindowRendererCrashed(target)) {
+-        target.window.webContents.send('terminal:zoom-all', size)
++    if (chord.kind === 'cycle-panes') {
++      contents.send('terminal:cycle-panes', chord.step)
++    } else if (chord.kind === 'jump-to-question') {
++      if (!input.isAutoRepeat) {
++        contents.send('terminal:jump-to-question', chord.step)
++      }
++    } else if (chord.kind === 'equalize-groups') {
++      contents.send('terminal:equalize-groups', chord.code === 'KeyI' ? 'horizontal' : 'vertical')
++    } else {
++      const size = sharedFontTarget(chord.direction)
++      for (const target of fullAppWindows()) {
++        if (!isAppWindowRendererCrashed(target)) {
++          target.window.webContents.send('terminal:zoom-all', size)
++        }
+       }
+     }
+   }
+-  if (entry.trust === 'full' && process.platform === 'darwin') {
++  if (entry.trust === 'full' && (process.platform === 'darwin' || process.platform === 'win32')) {
+     contents.on('before-input-event', handleTerminalShortcuts)
+     contents.on('ipc-message', notePaneMessage)
+   }
+diff --git a/src/main/window/terminal-shortcut-chord.ts b/src/main/window/terminal-shortcut-chord.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..eafd02c706030ac602541bc7bbd410fc748a7579
+--- /dev/null
++++ b/src/main/window/terminal-shortcut-chord.ts
+@@ -0,0 +1,49 @@
++export type TerminalShortcutChord =
++  | { readonly kind: 'cycle-panes'; readonly step: 1 | -1 }
++  | { readonly kind: 'jump-to-question'; readonly step: 1 | -1 }
++  | { readonly kind: 'equalize-groups'; readonly code: 'KeyI' | 'KeyO' }
++  | { readonly kind: 'zoom-all'; readonly direction: 'in' | 'out' | 'reset' }
++
++type ChordInput = Pick<Electron.Input, 'code' | 'alt' | 'control' | 'meta' | 'shift'>
++
++function zoomDirection(code: string, shift: boolean): 'in' | 'out' | 'reset' | null {
++  if (code === 'Equal' || code === 'NumpadAdd') {
++    return 'in'
++  }
++  if (shift) {
++    return null
++  }
++  if (code === 'Minus' || code === 'NumpadSubtract') {
++    return 'out'
++  }
++  if (code === 'Digit0' || code === 'Numpad0') {
++    return 'reset'
++  }
++  return null
++}
++
++/** Orca+: the physical keys main takes before the IME and xterm see them, so Korean input works too.
++ *  Windows keeps Alt+Tab for itself, so the key above Tab walks the panes there. Alt+= never arrives with the Korean
++ *  keyboard on, so the text size takes Ctrl+Alt with + and -; worktree history keeps Ctrl+Alt with the arrows. */
++export function terminalShortcutChord(
++  input: ChordInput,
++  platform: NodeJS.Platform
++): TerminalShortcutChord | null {
++  const mac = platform === 'darwin'
++  if ((!mac && platform !== 'win32') || !input.alt || (mac ? input.control : input.meta)) {
++    return null
++  }
++  const mod = mac ? input.meta : input.control
++  const { code, shift } = input
++  if (!mod && code === (mac ? 'Tab' : 'Backquote')) {
++    return { kind: 'cycle-panes', step: shift ? -1 : 1 }
++  }
++  if (!mod && !shift && (code === 'KeyG' || code === 'KeyB')) {
++    return { kind: 'jump-to-question', step: code === 'KeyG' ? -1 : 1 }
++  }
++  if (mod && !shift && (code === 'KeyI' || code === 'KeyO')) {
++    return { kind: 'equalize-groups', code }
++  }
++  const direction = mod ? zoomDirection(code, shift) : null
++  return direction ? { kind: 'zoom-all', direction } : null
++}
+diff --git a/src/renderer/src/attention/pane-question-buttons.ts b/src/renderer/src/attention/pane-question-buttons.ts
+index 4c510c847427f9c0c69eacbde70cfea515ac06ad..4622ab919e3699c3a7d002863fc90cd98c1ebdae 100644
+--- a/src/renderer/src/attention/pane-question-buttons.ts
++++ b/src/renderer/src/attention/pane-question-buttons.ts
+@@ -20,6 +20,7 @@ export function findRowAboveInput(terminal: Terminal, { blocks }: Screen): numbe
+   return null
+ }
+ 
++const alt = navigator.userAgent.includes('Mac') ? '⌥' : 'Alt+'
+ const SIZE = 26
+ const RIGHT = 4
+ const GAP = 6
+@@ -69,8 +70,8 @@ function createButtons(terminal: Terminal, rowsOf: RowsOf): Buttons {
+   const jump = (step: 1 | -1) => () => void jumpToQuestion(terminal, made.rowsOf, step)
+   const made: Buttons = {
+     rowsOf,
+-    up: createButton('up', '↑', '위 질문으로 이동 (⌥G)', jump(-1)),
+-    down: createButton('down', '↓', '아래 질문으로 이동, 더 없으면 맨 아래로 (⌥B)', jump(1))
++    up: createButton('up', '↑', `위 질문으로 이동 (${alt}G)`, jump(-1)),
++    down: createButton('down', '↓', `아래 질문으로 이동, 더 없으면 맨 아래로 (${alt}B)`, jump(1))
+   }
+   buttons.set(terminal, made)
+   return made

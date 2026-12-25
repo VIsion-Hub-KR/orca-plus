@@ -1,0 +1,295 @@
+diff --git a/src/renderer/src/attention/pane-question-antigravity.ts b/src/renderer/src/attention/pane-question-antigravity.ts
+index 8c8be5fff..3490bb27a 100644
+--- a/src/renderer/src/attention/pane-question-antigravity.ts
++++ b/src/renderer/src/attention/pane-question-antigravity.ts
+@@ -5,13 +5,11 @@ import type { IBuffer, IBufferCell, IBufferLine, Terminal } from '@xterm/xterm'
+ import { rowText, type Block, type Screen } from './pane-question-screen'
+ 
+ const BLUE = 4
+-/** How far above the view the question of the part being read is looked for. */
+-const REACH = 5_000
+ 
+ const isQuestionCell = (cell: IBufferCell | undefined): boolean =>
+   Boolean(cell?.isBold() && cell.isFgPalette() && cell.getFgColor() === BLUE)
+ 
+-function startsQuestion(line: IBufferLine | undefined): boolean {
++export function startsQuestion(line: IBufferLine | undefined): boolean {
+   const first = line?.getCell(0)
+   return first?.getChars() === '>' && isQuestionCell(first)
+ }
+@@ -26,7 +24,7 @@ const cells = (text: string): number =>
+   [...text].reduce((sum, char) => sum + ((char.codePointAt(0) ?? 0) > 0x10ff ? 2 : 1), 0)
+ 
+ /** The rows of the question that starts at `y`, and its text with the agent's own line breaks taken out. */
+-function readQuestion(
++export function readQuestion(
+   buffer: IBuffer,
+   y: number,
+   cols: number
+@@ -60,24 +58,7 @@ function readQuestion(
+   return { texts, whole }
+ }
+ 
+-/** A question in the scrollback: its first line, the rule above included, how many rows it takes, and its text. */
+-type Found = { line: number; rows: number; whole: string }
+-
+-/** The questions from line `from` on, upwards or downwards. */
+-export function* questionsFrom(terminal: Terminal, from: number, step: 1 | -1): Generator<Found> {
+-  const buffer = terminal.buffer.active
+-  const end = buffer.baseY + terminal.rows
+-  for (let y = from, n = 0; y >= 0 && y < end && n < REACH; y += step, n += 1) {
+-    if (startsQuestion(buffer.getLine(y))) {
+-      const above = rowText(buffer.getLine(y - 1), terminal.cols).trim()
+-      const line = /^─+$/.test(above) ? y - 1 : y
+-      const { texts, whole } = readQuestion(buffer, y, terminal.cols)
+-      yield { line, rows: y + texts.length - line, whole }
+-    }
+-  }
+-}
+-
+-export function readAntigravityScreen(terminal: Terminal): Screen {
++export function findAntigravityBlocks(terminal: Terminal): Screen {
+   const { cols, rows } = terminal
+   const buffer = terminal.buffer.active
+   const from = buffer.viewportY
+@@ -103,13 +84,6 @@ export function readAntigravityScreen(terminal: Terminal): Screen {
+     })
+     y = end - 1
+   }
+-  let last: string | undefined
+-  for (let y = from - 1; blocks.length === 0 && y >= Math.max(0, from - REACH); y -= 1) {
+-    if (startsQuestion(buffer.getLine(y))) {
+-      last = readQuestion(buffer, y, cols).whole
+-      break
+-    }
+-  }
+   // The box is always at the end of the output, also while the view is scrolled up.
+   const composer = Array.from({ length: rows }, (_, y) => buffer.baseY + y).some(
+     (y) =>
+@@ -117,5 +91,5 @@ export function readAntigravityScreen(terminal: Terminal): Screen {
+       !startsQuestion(buffer.getLine(y)) &&
+       /^─+$/.test(textAt(y - 1))
+   )
+-  return { blocks, composer, last }
++  return { blocks, composer }
+ }
+diff --git a/src/renderer/src/attention/pane-question-jump.ts b/src/renderer/src/attention/pane-question-jump.ts
+index f549c54c0..5b937bee7 100644
+--- a/src/renderer/src/attention/pane-question-jump.ts
++++ b/src/renderer/src/attention/pane-question-jump.ts
+@@ -1,9 +1,10 @@
+ /** Orca+: moves the view of an agent to the question before or after the part being read.
+  *  Claude Code and Codex scroll themselves, so it does what a hand would: up, scroll a little until they pin the question
+- *  and click that pin; down, scroll on until the next question comes up. Antigravity scrolls in the terminal itself. */
++ *  and click that pin; down, scroll on until the next question comes up. Antigravity scrolls in the terminal itself, as
++ *  the others do without their full screen. */
+ import type { Terminal } from '@xterm/xterm'
+-import { questionsFrom } from './pane-question-antigravity'
+ import { readScreen, rowText, type Block } from './pane-question-screen'
++import { questionsFrom } from './pane-question-scrollback'
+ 
+ /** Rows the band of a question takes. */
+ export type RowsOf = (text: string) => number
+diff --git a/src/renderer/src/attention/pane-question-screen.ts b/src/renderer/src/attention/pane-question-screen.ts
+index a1c059267..43d79ef35 100644
+--- a/src/renderer/src/attention/pane-question-screen.ts
++++ b/src/renderer/src/attention/pane-question-screen.ts
+@@ -25,6 +25,14 @@ export type Screen = {
+ export const rowText = (line: IBufferLine | undefined, cols: number): string =>
+   line?.translateToString(true, 0, cols) ?? ''
+ 
++/** Claude marks a question with ❯ on a band, Codex with a dim › on a band. Their input boxes have
++ *  no band and no dim mark respectively, so neither is mistaken for a question. */
++export function startsBand(line: IBufferLine | undefined): boolean {
++  const first = line?.getCell(0)
++  const mark = first?.getChars()
++  return Boolean(first?.isBgRGB() && (mark === '❯' || (mark === '›' && first.isDim())))
++}
++
+ /** Whether one background runs from the left edge to the right one; agents may leave the last cells out. */
+ function isPlainBand(cells: (x: number) => IBufferCell | undefined, cols: number): boolean {
+   const first = cells(0)
+@@ -43,8 +51,6 @@ function isPlainBand(cells: (x: number) => IBufferCell | undefined, cols: number
+   return width >= cols - 2
+ }
+ 
+-/** Claude marks a question with ❯ on a band, Codex with a dim › on a band. Their input boxes have
+- *  no band and no dim mark respectively, so neither is mistaken for a question. */
+ export function readScreen(terminal: Terminal): Screen {
+   const { cols, rows } = terminal
+   const active = terminal.buffer.active
+@@ -54,7 +60,7 @@ export function readScreen(terminal: Terminal): Screen {
+     return {
+       cells: (x: number) => line?.getCell(x),
+       mark: first?.getChars() ?? '',
+-      dim: Boolean(first?.isDim()),
++      isQuestion: startsBand(line),
+       band: first?.isBgRGB() ? first.getBgColor() : null,
+       text: rowText(line, cols)
+     }
+@@ -63,8 +69,8 @@ export function readScreen(terminal: Terminal): Screen {
+   const isEmpty = (y: number): boolean => lines[y]?.band === null && !lines[y].text.trim()
+   const blocks: Block[] = []
+   for (let y = 0; y < rows; y += 1) {
+-    const { mark, dim, band } = lines[y]
+-    if (!isMark(y) || band === null || (mark === '›' && !dim)) {
++    const { mark, isQuestion, band } = lines[y]
++    if (!isQuestion) {
+       continue
+     }
+     let top = y
+diff --git a/src/renderer/src/attention/pane-question-scrollback.ts b/src/renderer/src/attention/pane-question-scrollback.ts
+new file mode 100644
+index 000000000..4d0fc7b5a
+--- /dev/null
++++ b/src/renderer/src/attention/pane-question-scrollback.ts
+@@ -0,0 +1,84 @@
++/** Orca+: finds the user's own questions where an agent writes down an ordinary scrolling terminal: always for
++ *  Antigravity, and for Claude Code and Codex when they do not draw a full screen of their own. */
++import type { IBuffer, IBufferLine, Terminal } from '@xterm/xterm'
++import { findAntigravityBlocks, readQuestion, startsQuestion } from './pane-question-antigravity'
++import { readScreen, rowText, startsBand, type Screen } from './pane-question-screen'
++
++/** How far above the view the question of the part being read is looked for. */
++const REACH = 5_000
++const RULE = /^─{8}/
++
++const bandOf = (line: IBufferLine | undefined): number | null => {
++  const first = line?.getCell(0)
++  return first?.isBgRGB() ? first.getBgColor() : null
++}
++
++/** The rows of the band that starts at `y`, broken as the agent broke them. */
++function readBand(buffer: IBuffer, y: number, cols: number): { texts: string[]; whole: string } {
++  const band = bandOf(buffer.getLine(y))
++  const texts: string[] = []
++  let row = y
++  do {
++    texts.push(rowText(buffer.getLine(row), cols).slice(2).trimEnd())
++    row += 1
++  } while (bandOf(buffer.getLine(row)) === band && !startsBand(buffer.getLine(row)))
++  while (texts.length > 1 && !texts.at(-1)) {
++    texts.pop()
++  }
++  return { texts, whole: texts.join('\n') }
++}
++
++/** A question in the scrollback: its first line, the rule above included, how many rows it takes, and its text. */
++type Found = { line: number; rows: number; whole: string }
++
++/** The questions from line `from` on, upwards or downwards. */
++export function* questionsFrom(terminal: Terminal, from: number, step: 1 | -1): Generator<Found> {
++  const buffer = terminal.buffer.active
++  const end = buffer.baseY + terminal.rows
++  for (let y = from, n = 0; y >= 0 && y < end && n < REACH; y += step, n += 1) {
++    const line = buffer.getLine(y)
++    if (startsBand(line)) {
++      const { texts, whole } = readBand(buffer, y, terminal.cols)
++      yield { line: y, rows: texts.length, whole }
++    } else if (startsQuestion(line)) {
++      const top = /^─+$/.test(rowText(buffer.getLine(y - 1), terminal.cols).trim()) ? y - 1 : y
++      const { texts, whole } = readQuestion(buffer, y, terminal.cols)
++      yield { line: top, rows: y + texts.length - top, whole }
++    }
++  }
++}
++
++/** Whether the agent's input box or a choice it offers is at the end of the output, also while the view is
++ *  scrolled up. Both stand below a rule or, for Codex, on a band; the prompt of a shell does not. */
++function hasInput(terminal: Terminal): boolean {
++  const buffer = terminal.buffer.active
++  let isRuled = false
++  for (let y = buffer.baseY; y < buffer.baseY + terminal.rows; y += 1) {
++    const line = buffer.getLine(y)
++    const text = rowText(line, terminal.cols)
++    if (RULE.test(text)) {
++      isRuled = true
++    } else if (
++      /^\s{0,4}[❯›]/.test(text) &&
++      !startsBand(line) &&
++      (isRuled || bandOf(line) !== null)
++    ) {
++      return true
++    }
++  }
++  return false
++}
++
++export function readScrollback(terminal: Terminal, agentType: string | undefined): Screen {
++  const isAntigravity = agentType === 'antigravity'
++  const { blocks, composer } = isAntigravity
++    ? findAntigravityBlocks(terminal)
++    : { blocks: readScreen(terminal).blocks, composer: hasInput(terminal) }
++  if (!isAntigravity && !composer) {
++    // The agent has ended and left its last output above the shell.
++    return { blocks: [], composer }
++  }
++  const above = terminal.buffer.active.viewportY - 1
++  const last = blocks.length > 0 ? undefined : questionsFrom(terminal, above, -1).next().value
++  return { blocks, composer, last: last?.whole }
++}
+diff --git a/src/renderer/src/attention/pane-question-text.ts b/src/renderer/src/attention/pane-question-text.ts
+index e2467257f..3bdeab8c8 100644
+--- a/src/renderer/src/attention/pane-question-text.ts
++++ b/src/renderer/src/attention/pane-question-text.ts
+@@ -1,14 +1,13 @@
+ /** Orca+: the user's own questions stand out in a Claude Code, Codex or Antigravity terminal.
+  *  Claude Code and Codex pin the question of the part being read, but cut it to one row, and drop it at the bottom, where
+  *  the user spends most of the time. Here the whole question is drawn over the top rows in both cases.
+- *  Antigravity pins nothing; the question above the view is drawn there.
++ *  Antigravity pins nothing, nor do the others without their full screen; the question above the view is drawn there.
+  *  Every question on screen is redrawn over its own cells, bold and larger: a terminal grid has one font size. */
+ import type { Terminal } from '@xterm/xterm'
+ import { useAppStore } from '@/store/index'
+ import { forEachVisibleInternalPane } from '@/lib/pane-manager/pane-manager-registry'
+ import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
+ import { lastQuestion, typedQuestion, wholeQuestion } from './pane-question-history'
+-import { readAntigravityScreen } from './pane-question-antigravity'
+ import {
+   addGap,
+   addPinned,
+@@ -26,6 +25,7 @@ import { placeJumpButtons } from './pane-question-buttons'
+ import { installPaneQuestionKeys } from './pane-question-keys'
+ import { hasArrived, isAtQuestion, SLACK } from './pane-question-jump'
+ import { readScreen, type Block, type Screen } from './pane-question-screen'
++import { readScrollback } from './pane-question-scrollback'
+ 
+ const LAYER_CLASS = 'orca-plus-question-layer'
+ const SCAN_MS = 250
+@@ -54,12 +54,13 @@ function paneAgent(container: HTMLElement): AgentStatusEntry | null {
+ /** What to show over the top rows: the agent's own one-row pin made whole, or the question above the view. */
+ function readPinned(row: AgentStatusEntry, screen: Screen, terminal: Terminal): Pinned | null {
+   // Asked on every pass, so a finished read or a new turn is noticed while the bar is not needed yet.
+-  const last = screen.last ?? lastQuestion(row)
++  const latest = lastQuestion(row)
++  const last = screen.last ? (typedQuestion(row, [screen.last]) ?? screen.last) : latest
+   const [first] = screen.blocks
+   const mark = MARKS[row.agentType ?? '']
+   // Right after a jump that row is the question itself, with the answer directly below it.
+   const isPin = first?.top === 0 && first.end === 1 && !isAtQuestion(terminal)
+-  if (row.agentType !== 'antigravity' && isPin) {
++  if (terminal.buffer.active.type === 'alternate' && isPin) {
+     return { text: wholeQuestion(row, first.texts[0]) ?? first.texts[0], mark }
+   }
+   return !first && screen.composer && last ? { text: last, mark } : null
+@@ -71,15 +72,14 @@ function draw(terminal: Terminal, container: HTMLElement, entry: Watched): void
+     return
+   }
+   const agent = paneAgent(container)
+-  const scrolls = agent?.agentType === 'antigravity'
+-  // Antigravity writes down the ordinary screen, the others draw a full one; a shell, vim or an ended
+-  // agent in the same pane is left alone.
+-  const row = scrolls === (terminal.buffer.active.type === 'normal') ? agent : null
++  const scrolls = terminal.buffer.active.type === 'normal'
++  // Antigravity never draws a full screen; a shell, vim or an ended agent in the same pane is left alone.
++  const row = scrolls || agent?.agentType !== 'antigravity' ? agent : null
+   if (row) {
+     tint(screen, row.agentType)
+   }
+-  const read = scrolls ? readAntigravityScreen : readScreen
+-  const seen: Screen = row ? read(terminal) : { blocks: [], composer: false }
++  const read = scrolls ? readScrollback : readScreen
++  const seen: Screen = row ? read(terminal, row.agentType) : { blocks: [], composer: false }
+   const pinned = row && readPinned(row, seen, terminal)
+   const shown = seen.blocks
+     .filter((block) => block.plain && !(pinned && block.top === 0) && !isSelected(terminal, block))

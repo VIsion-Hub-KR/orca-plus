@@ -1,5 +1,5 @@
 diff --git a/src/renderer/src/attention/agent-attention-notification-delivery.ts b/src/renderer/src/attention/agent-attention-notification-delivery.ts
-index 8f94232af..9815ffb09 100644
+index 8f94232afc98164deb1399995a0b38356a368504..9815ffb09edc6a8980062783f7c5e44b05d13697 100644
 --- a/src/renderer/src/attention/agent-attention-notification-delivery.ts
 +++ b/src/renderer/src/attention/agent-attention-notification-delivery.ts
 @@ -1,6 +1,7 @@
@@ -22,10 +22,10 @@ index 8f94232af..9815ffb09 100644
      .then((result) => {
 diff --git a/src/renderer/src/attention/finished-pane-glow.ts b/src/renderer/src/attention/finished-pane-glow.ts
 new file mode 100644
-index 00000000..46c6af5d
+index 0000000000000000000000000000000000000000..0f3db1a80c1dfe5ff93c3e632616b021e0f50fae
 --- /dev/null
 +++ b/src/renderer/src/attention/finished-pane-glow.ts
-@@ -0,0 +1,404 @@
+@@ -0,0 +1,428 @@
 +/** Orca+: a pane whose agent finished (or asks for input) glows gold until the user goes to that pane.
 + *  Unread markers cannot do this: they clear for every pane on screen, so a split never shows which one rang.
 + *  The look follows the ELDO window glow (eldo-custom/mods/glow/eldo-glow.swift).
@@ -55,7 +55,9 @@ index 00000000..46c6af5d
 +const GOLD_WAIT_MS = 3_000
 +const RISE_MS = 1_000
 +const RISE = `${RISE_MS}ms cubic-bezier(.22, .8, .24, 1)`
-+const RESTORED_PROBE_MS = 5_000
++const RESTORED_PROBE_MS = 2_500
++/** A working agent redraws its clock every second. Two equal looks in a row, so one slow redraw does not count. */
++const STILL_LOOKS = 2
 +const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift'])
 +
 +type Selectors = { pane: string; tab: string }
@@ -73,8 +75,9 @@ index 00000000..46c6af5d
 +let running = new Map<string, Selectors>()
 +/** When a blue pane's work stopped, while it waits for its gold. */
 +const stoppedAt = new Map<string, number>()
-+/** Rows Orca restored at launch, and whether their agent still runs in the pane. */
-+const restored = new Map<string, { at: number; alive: boolean }>()
++/** Rows Orca restored at launch: whether their agent still runs in the pane, and how long its screen has stood still. */
++type RestoredLook = { at: number; alive: boolean; screen?: string; still: number; ended?: boolean }
++const restored = new Map<string, RestoredLook>()
 +/** The last turn the user went to, so a second signal for it cannot light the pane again. */
 +const seenTurns = new Map<string, string>()
 +let dwellTimer: ReturnType<typeof setTimeout> | undefined
@@ -254,34 +257,55 @@ index 00000000..46c6af5d
 +  return now - since < GOLD_WAIT_MS
 +}
 +
-+async function agentStillRuns(paneKey: string, agent: string | undefined): Promise<boolean> {
++async function lookAtRestored(
++  paneKey: string,
++  agent: string | undefined,
++  look: RestoredLook
++): Promise<void> {
 +  const separator = paneKey.indexOf(':')
 +  const layout = useAppStore.getState().terminalLayoutsByTabId[paneKey.slice(0, separator)]
 +  const ptyId = layout?.ptyIdsByLeafId?.[paneKey.slice(separator + 1)]
-+  return (
++  look.alive =
 +    ptyId !== undefined &&
 +    isTuiAgent(agent) &&
 +    isAgentForegroundProcess(await window.api.pty.getForegroundProcess(ptyId), agent)
-+  )
++  if (!look.alive || ptyId === undefined) {
++    return
++  }
++  const image = await window.api.pty.getMainBufferSnapshot(ptyId, { scrollbackRows: 0 })
++  look.still = image && image.data === look.screen ? look.still + 1 : 0
++  look.screen = image?.data
 +}
 +
 +/** Terminals outlive an Orca restart, but Orca marks their unfinished rows unconfirmed until the next hook,
-+ *  and a waiting agent sends none. Ask the terminal itself; a pane back at its shell stays unlit. */
++ *  and a waiting agent sends none. Ask the terminal itself; a pane back at its shell stays unlit.
++ *  An agent that ended its turn while Orca was closed sends none either: its screen stands still. */
 +function isLive(paneKey: string, row: AgentStatusEntry, now: number): boolean {
 +  if (row.restoredUnconfirmed !== true) {
 +    restored.delete(paneKey)
 +    return true
 +  }
 +  const last = restored.get(paneKey)
++  if (last?.ended) {
++    return false
++  }
 +  if (!last || now - last.at >= RESTORED_PROBE_MS) {
-+    const probe = { at: now, alive: last?.alive ?? false }
-+    restored.set(paneKey, probe)
-+    agentStillRuns(paneKey, row.agentType).then(
-+      (alive) => {
-+        probe.alive = alive
++    const look: RestoredLook = { still: 0, alive: false, ...last, at: now }
++    restored.set(paneKey, look)
++    lookAtRestored(paneKey, row.agentType, look).then(
++      () => {
++        // Behind work left to a shell the agent itself is still, so its screen tells nothing.
++        if (
++          look.still >= STILL_LOOKS &&
++          row.workingMode === undefined &&
++          restored.get(paneKey) === look
++        ) {
++          look.ended = true
++          lightFinishedPane(paneKey)
++        }
 +      },
 +      () => {
-+        probe.alive = false
++        look.alive = false
 +      }
 +    )
 +  }
@@ -432,7 +456,7 @@ index 00000000..46c6af5d
 +}
 diff --git a/src/renderer/src/attention/pane-escape-stop.ts b/src/renderer/src/attention/pane-escape-stop.ts
 new file mode 100644
-index 00000000..80fc5258
+index 0000000000000000000000000000000000000000..80fc52583ec6a2c1b468cb178cad83c881593610
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-escape-stop.ts
 @@ -0,0 +1,29 @@
@@ -467,7 +491,7 @@ index 00000000..80fc5258
 +}
 diff --git a/src/renderer/src/attention/pane-worker-senders.ts b/src/renderer/src/attention/pane-worker-senders.ts
 new file mode 100644
-index 00000000..d5622e6d
+index 0000000000000000000000000000000000000000..d5622e6dc6573ed771f26dd06620c686f4264e01
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-worker-senders.ts
 @@ -0,0 +1,36 @@
@@ -508,11 +532,11 @@ index 00000000..d5622e6d
 +  return senders
 +}
 diff --git a/src/renderer/src/hooks/ipc-events/agent-status/normalize-agent-status-event.ts b/src/renderer/src/hooks/ipc-events/agent-status/normalize-agent-status-event.ts
-index e8e467540..e19d26baf 100644
+index f31d098fd24f8b3abd53ead19da6fb751a349eed..9ac7f75aa2e6ea41791dd0f18c95d5edb9914109 100644
 --- a/src/renderer/src/hooks/ipc-events/agent-status/normalize-agent-status-event.ts
 +++ b/src/renderer/src/hooks/ipc-events/agent-status/normalize-agent-status-event.ts
-@@ -24,6 +24,7 @@ export function normalizeAgentStatusEvent(
-     sessionBoundary: data.sessionBoundary,
+@@ -25,6 +25,7 @@ export function normalizeAgentStatusEvent(
+     hasEarlierTurns: data.hasEarlierTurns,
      turnCompletedAt: data.turnCompletedAt,
      subagents: data.subagents,
 +    backgroundCommands: data.backgroundCommands,
@@ -520,7 +544,7 @@ index e8e467540..e19d26baf 100644
    })
  }
 diff --git a/src/renderer/src/main.tsx b/src/renderer/src/main.tsx
-index 4825639b9..b4b07f6f2 100644
+index 4825639b988cbcccd3726020bd0b45bc71170050..b4b07f6f20fdd3928f1c39537a408b0cf62c8400 100644
 --- a/src/renderer/src/main.tsx
 +++ b/src/renderer/src/main.tsx
 @@ -18,6 +18,7 @@ import { installFocusedHostGestureWake } from './runtime/rpc/calls/focused-host-
@@ -540,10 +564,10 @@ index 4825639b9..b4b07f6f2 100644
  // Track from startup: a browser page can take focus before the lazy terminal chunk mounts.
  trackPageFocusLossForTerminalIme()
 diff --git a/src/renderer/src/store/slices/agent-status/live-status/agent-status-live-entry-builder.ts b/src/renderer/src/store/slices/agent-status/live-status/agent-status-live-entry-builder.ts
-index 685d66510..6b18c86f8 100644
+index eb717e055c28f4830801598293754c15bb8b6328..072634bb207898ec72412d79a897326b5f7fbda7 100644
 --- a/src/renderer/src/store/slices/agent-status/live-status/agent-status-live-entry-builder.ts
 +++ b/src/renderer/src/store/slices/agent-status/live-status/agent-status-live-entry-builder.ts
-@@ -224,6 +224,7 @@ export function buildAgentStatusLiveEntry(
+@@ -233,6 +233,7 @@ export function buildAgentStatusLiveEntry(
      orchestration,
      ...(payload.subagentObservation ? { subagentObservation: payload.subagentObservation } : {}),
      ...liveEntryChildFields(existing, payload),
@@ -552,10 +576,10 @@ index 685d66510..6b18c86f8 100644
      ...(providerSession ? { providerSession } : {}),
      ...(orcaSessionId !== undefined ? { orcaSessionId } : {}),
 diff --git a/src/shared/agent-status/contracts/agent-status-types.ts b/src/shared/agent-status/contracts/agent-status-types.ts
-index 6763b0c9c..518be75d9 100644
+index a629d82c8070f0953ab7eec154ce7ae7d10d1bc2..d79635638cc2dd47a2002878c385d29ff9f1ac7f 100644
 --- a/src/shared/agent-status/contracts/agent-status-types.ts
 +++ b/src/shared/agent-status/contracts/agent-status-types.ts
-@@ -131,6 +131,8 @@ export type AgentStatusEntry = {
+@@ -133,6 +133,8 @@ export type AgentStatusEntry = {
    /** Live in-process subagents/teammates of this pane's session. Absent when
     *  none are tracked; the sidebar derives indented child rows from it. */
    subagents?: AgentSubagentSnapshot[]

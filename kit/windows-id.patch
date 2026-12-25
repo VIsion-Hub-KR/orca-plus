@@ -1,0 +1,14 @@
+diff --git a/src/main/startup/profile-startup/dev-instance-identity.ts b/src/main/startup/profile-startup/dev-instance-identity.ts
+index 125b24133f2e5329cbd59793fb611d2f2d6d6987..776fbb2528df484f82f8ec074b1d52dbda9bbd1b 100644
+--- a/src/main/startup/profile-startup/dev-instance-identity.ts
++++ b/src/main/startup/profile-startup/dev-instance-identity.ts
+@@ -3,7 +3,8 @@ import path from 'node:path'
+ import type { AppIdentity } from '../../../shared/app-lifecycle/identity/app-identity'
+ 
+ const BASE_APP_NAME = 'Orca'
+-const BASE_APP_USER_MODEL_ID = 'com.stablyai.orca'
++// Orca+: the id its own Start menu shortcut carries; under the official id Windows would drop its notifications.
++const BASE_APP_USER_MODEL_ID = 'com.visionhub.orca-widths'
+ const MAX_LABEL_LENGTH = 80
+ 
+ export type DevInstanceIdentity = AppIdentity & {
