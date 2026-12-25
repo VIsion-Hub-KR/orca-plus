@@ -7,7 +7,7 @@ root=$PWD
 export ORCA_BACKGROUND_LAUNCH=1 CSC_IDENTITY_AUTO_DISCOVERY=false GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 # Compiled tools would otherwise carry this account's folder names.
 export RUSTFLAGS="--remap-path-prefix=$HOME=/home --remap-path-prefix=$root=/build"
-export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.28" CI=1
+export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.29" CI=1
 unset NODE_OPTIONS GH_TOKEN GITHUB_TOKEN
 if [[ -d "$HOME/.rustup/toolchains/1.95.0-aarch64-apple-darwin" ]]; then export RUSTUP_TOOLCHAIN=1.95.0-aarch64-apple-darwin; fi
 step(){ echo "== $* $(date +%T)"; }

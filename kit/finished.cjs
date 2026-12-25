@@ -45,6 +45,9 @@ async function run(){
  // The agent answered `age` ms ago and something still runs behind it.
  const held=(paneKey,age,extra)=>{const at=Date.now();wc.send('agentStatus:set',{state:'working',prompt:'fixture',agentType:'claude',paneKey,tabId:paneKey.split(':')[0],worktreeId,connectionId:null,receivedAt:at,stateStartedAt:at-age,mainAgent:{state:'done',outcome:'success',stateStartedAt:at-age},...extra})}
  const shell={workingMode:'monitoring',backgroundCommands:['sleep 900']}
+ const busy=()=>({mainAgent:{state:'working',stateStartedAt:Date.now()}})
+ const lit=async(key,label)=>{await until(async()=>(await glowing()).includes(key),label)}
+ const dark=async(key,label)=>{await until(async()=>!(await glowing()).includes(key),label)}
  const gold=()=>js(`return [...document.querySelectorAll('[data-terminal-tab-id] [data-leaf-id]')].filter(l=>getComputedStyle(l,'::after').boxShadow.includes('222, 173, 77')).map(l=>l.closest('[data-terminal-tab-id]').getAttribute('data-terminal-tab-id')+':'+l.getAttribute('data-leaf-id'))`)
  const goldTabs=()=>js(`return [...document.querySelectorAll('[data-tab-id]')].filter(t=>getComputedStyle(t).boxShadow.includes('222, 173, 77')).map(t=>t.dataset.tabId)`)
  const sameGold=async(keys,label)=>{try{await until(async()=>JSON.stringify((await gold()).sort())===JSON.stringify([...keys].sort()),label)}catch(e){throw Error(label+' '+JSON.stringify({want:keys,got:await gold()}))}}
@@ -92,8 +95,14 @@ async function run(){
  for(const type of ['mouseDown','mouseUp'])wc.sendInputEvent({type,x:tx,y:ty,button:'left',clickCount:1})
  press('a');await delay(1800)
  await sameGold([order[0],order[2]],'clicking the pane or its tab, and typing, keep gold')
- held(order[2],0,shell);await delay(700)
- await sameGold([order[0],order[2]],'work left behind the answer stays gold')
+ // The answer is there and the user can type: blue, although a shell still runs behind it.
+ const answer=Date.now(),left={mainAgent:{state:'done',outcome:'success',stateStartedAt:answer}}
+ held(order[2],0,{...shell,...left})
+ await lit(order[2],'blue at the answer');await sameGold([order[0]],'work left behind the answer holds no gold')
+ await click(order[2]);await dark(order[2],'seen');held(order[2],0,{...shell,...left,toolName:'Bash'});await delay(2500)
+ assert(!(await glowing()).includes(order[2]),'the same answer lights once')
+ held(order[2],0,busy());await sameGold([order[0],order[2]],'gold when the agent wakes for that work')
+ held(order[2],0,{subagents:[{id:'one',state:'working',startedAt:Date.now()}]});await lit(order[2],'blue while subagents go on');await sameGold([order[0]],'subagents hold no gold')
  for(const k of [order[0],order[1],order[2]])status(k,'done')
  await sameGold([],'ends with the work')
  await delay(1200)
@@ -116,10 +125,10 @@ async function run(){
  // macOS kills copies of its own tools, so the stand-in agent is a copy of node.
  fs.copyFileSync(node,fake,fs.constants.COPYFILE_FICLONE);fs.chmodSync(fake,0o755)
  const pty=await js(`return ${leafOf(order[2])}.dataset.ptyId`)
- await js(`window.api.pty.write(${JSON.stringify(pty)},${JSON.stringify('"$HOME/claude" -e "setTimeout(()=>{},90000)"\r')})`)
+ await js(`window.api.pty.write(${JSON.stringify(pty)},${JSON.stringify('"$HOME/claude" -e "let s=0;setInterval(()=>process.stdout.write(String(++s)),1000)"\r')})`)
  await until(()=>js(`return window.api.pty.getForegroundProcess(${JSON.stringify(pty)}).then(p=>/(^|\\/)claude$/.test(p??''))`),'agent in the foreground')
- held(order[0],1000,{...shell,restoredUnconfirmed:true})
- held(order[2],1000,{...shell,restoredUnconfirmed:true})
+ held(order[0],1000,{...busy(),restoredUnconfirmed:true})
+ held(order[2],1000,{...busy(),restoredUnconfirmed:true})
  await sameGold([order[2]],'restored agent is gold, restored shell is not')
  await delay(1500)
  await sameGold([order[2]],'restored shell stays unlit')
@@ -147,10 +156,10 @@ async function run(){
   for(const id of ids)await js(`window.api.pty.write(${JSON.stringify(id)},'\\x03')`)
   for(const k of [still])status(k,'done')
   await sameGold([],'both end');await delay(3000);for(const k of [still,busy]){await click(k);await delay(60)}}
- // An unvisited blue waits under the gold.
+ // New work takes an unvisited blue away, and ends in blue again.
  await click(order[0]);await click(order[1]);await click(order[0])
  await finish(order[3]);await until(async()=>(await glowing()).includes(order[3]),'blue first')
- held(order[3],1000,shell)
+ held(order[3],0,busy())
  await sameGold([order[3]],'gold replaces blue')
  assert(!(await glowing()).includes(order[3]))
  await finish(order[1]);await until(async()=>(await glowing()).includes(order[1]),'blue beside gold')
@@ -164,20 +173,16 @@ async function run(){
  status(order[3],'done')
  await sameGold([],'gold ends')
  await until(async()=>(await glowing()).includes(order[3]),'blue returns')
- // Escape stops the turn, not the shell behind it: the pane goes dark until the agent works again.
- {const k=order[0],busy={mainAgent:{state:'working',stateStartedAt:Date.now()}};let rest=Date.now()
-  const left=(at,extra)=>held(k,0,{...shell,mainAgent:{state:'done',stateStartedAt:at},...extra})
-  await click(k);await inside(k,'in the pane to stop');left(rest);await sameGold([k],'shell left behind')
+ // Escape: the turn has no answer, so its pane goes dark, also with a shell left behind it.
+ {const k=order[0],rest=()=>held(k,0,{...shell,mainAgent:{state:'done',stateStartedAt:Date.now()}})
+  await click(k);await inside(k,'in the pane to stop');held(k,0,busy());await sameGold([k],'at work')
   press('a');await delay(700);await sameGold([k],'other keys keep gold')
-  press('Escape');await sameGold([],'Escape at rest')
-  left(rest,{toolName:'Bash'});await delay(700);await sameGold([],'news from the shell keeps it dark')
-  held(k,0,busy);await sameGold([k],'the agent works again')
   press('Escape');await delay(700);await sameGold([k],'still gold until the turn really stops')
-  rest=Date.now();left(rest);await sameGold([],'Escape during the turn')
-  held(k,0,busy);await sameGold([k],'works again');press('Escape');await delay(5500)
-  rest=Date.now();left(rest);await delay(700);await sameGold([k],'an Escape long before the end stopped nothing')
-  status(k,'done');await sameGold([],'shell ends')}
- // Orca workers run in panes of their own: the pane that sent them stays gold until the last one is done.
+  rest();await sameGold([],'Escape during the turn');await delay(2500);assert(!(await glowing()).includes(k),'no blue for a stopped turn')
+  held(k,0,busy());await sameGold([k],'works again');press('Escape');await delay(5500)
+  rest();await lit(k,'an Escape long before the end stopped nothing');await sameGold([],'answered')
+  status(k,'done')}
+ // Orca workers run in panes of their own: gold is theirs, and the pane that sent them is blue once it has answered.
  // The finish signal of the step before comes about 1.75s late.
  await delay(3000)
  for(const k of order){await click(k);await delay(60)}
@@ -185,17 +190,10 @@ async function run(){
  const [sender,one,two,reader]=order
  const worker=(key,state,dispatchStatus)=>held(key,0,{state,mainAgent:{state,stateStartedAt:Date.now()},...(state==='done'?{turnEndedAt:Date.now(),turnEndDisposition:'identified'}:{}),orchestration:{taskId:'task-'+key,dispatchId:'dispatch-'+key,dispatchStatus,parentPaneKey:sender}})
  await click(reader);status(sender,'working');worker(one,'working','dispatched');worker(two,'working','dispatched');await sameGold([sender,one,two],'sender and workers run')
- const darkOrBlue=js(`const p=${leafOf(sender)},end=performance.now()+4500;let bad=0;while(performance.now()<end){if(!getComputedStyle(p,'::after').boxShadow.includes('222, 173, 77'))bad++;await new Promise(requestAnimationFrame)}return bad`)
- status(sender,'done')
- assert.equal(await darkOrBlue,0,'sender answered and stays gold')
+ status(sender,'done');await lit(sender,'sender answered');await sameGold([one,two],'only the workers are gold');await delay(1200)
  require('fs').writeFileSync(process.env.HOME+'/../workers.png',(await wc.capturePage()).toPNG())
- worker(one,'done','completed');await sameGold([sender,two],'one worker left')
- worker(two,'waiting','dispatched');await sameGold([sender],'a worker that asks still holds its sender')
- worker(two,'working','dispatched');await sameGold([sender,two],'worker goes on')
- worker(two,'done','completed');await sameGold([],'last worker done')
- await until(async()=>(await glowing()).includes(sender),'sender turns blue')
- worker(one,'working','completed');await sameGold([one],'a settled worker used for something else leaves its old sender alone')
- worker(one,'done','completed');await sameGold([],'workers end')
+ worker(one,'done','completed');await lit(one,'first worker done');await sameGold([two],'one worker left')
+ worker(two,'done','completed');await lit(two,'last worker done');await sameGold([],'workers end')
  assert(!w.isVisible())
  console.log('TEST_PASS',JSON.stringify({panes:order.length,glow:2,stays:true,passThrough:true,click:true,dwell:true,typing:true,newWork:true,tabs:true,background:true,atOnce:true,clickKeeps:true,scheduled:true,blueReturns:true,restored:true,endedWhileClosed:true,endedAfterRestart:true,sameLook:true,cross:true,workers:true,escape:true,rung:rung.length}))
 }
