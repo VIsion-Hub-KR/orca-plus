@@ -1,0 +1,114 @@
+diff --git a/config/scripts/native-build/macos/build-computer-macos.mjs b/config/scripts/native-build/macos/build-computer-macos.mjs
+index 40cb3bea..6cb59777 100644
+--- a/config/scripts/native-build/macos/build-computer-macos.mjs
++++ b/config/scripts/native-build/macos/build-computer-macos.mjs
+@@ -16,7 +16,7 @@ const entitlementsPath = path.join(
+   'entitlements.computer-use.mac.plist'
+ )
+ const bundleId = process.env.ORCA_COMPUTER_MACOS_BUNDLE_ID ?? 'com.stablyai.orca.computer-use'
+-const displayName = 'Orca Computer Use'
++const displayName = bundleId === 'com.visionhub.orca-widths.computer-use' ? 'Orca+ Computer Use' : 'Orca Computer Use'
+ const signingIdentity = resolveSigningIdentity()
+ const universalTriples = ['arm64-apple-macosx', 'x86_64-apple-macosx']
+ 
+diff --git a/native/computer-use-macos/Sources/OrcaComputerUseMacOS/main.swift b/native/computer-use-macos/Sources/OrcaComputerUseMacOS/main.swift
+index 02d6464b..c6fe6650 100644
+--- a/native/computer-use-macos/Sources/OrcaComputerUseMacOS/main.swift
++++ b/native/computer-use-macos/Sources/OrcaComputerUseMacOS/main.swift
+@@ -5663,6 +5663,17 @@ private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
+         }
+         return isSignedBySameTeam(auditToken: auditToken, expectedTeamId: expectedTeamId)
+     }
++    if Bundle.main.bundleIdentifier == "com.visionhub.orca-widths.computer-use" {
++        guard let parent = parentProcessId(pid),
++              let host = NSRunningApplication(processIdentifier: parent),
++              let hostId = host.bundleIdentifier,
++              let hostPath = executableOfLocalProcess(parent),
++              let peerPath = executableOfLocalProcess(pid) else { return false }
++        let root = Bundle.main.bundleURL.deletingLastPathComponent()
++            .deletingLastPathComponent().deletingLastPathComponent().resolvingSymlinksInPath().path
++        return OrcaPlusHost.matches(bundleId: hostId, root: root, host: hostPath,
++                                    peer: peerPath, command: command.trimmingCharacters(in: .whitespacesAndNewlines))
++    }
+     // Dev helpers (ad-hoc or locally signed) are driven by an ad-hoc Electron, so they match bundle ids.
+     if isTrustedOrcaApplication(pid) {
+         return true
+@@ -5671,6 +5682,13 @@ private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
+     return isTrustedOrcaApplication(parentPid)
+ }
+ 
++private func executableOfLocalProcess(_ pid: pid_t) -> String? {
++    var bytes = [UInt8](repeating: 0, count: 4096)
++    let length = proc_pidpath(pid, &bytes, UInt32(bytes.count))
++    guard length > 0, let path = String(bytes: bytes.prefix(Int(length)), encoding: .utf8) else { return nil }
++    return URL(fileURLWithPath: path).resolvingSymlinksInPath().path
++}
++
+ private func isTrustedOrcaApplication(_ pid: pid_t) -> Bool {
+     guard let app = NSRunningApplication(processIdentifier: pid),
+           let bundleId = app.bundleIdentifier
+diff --git a/native/computer-use-macos/Sources/OrcaComputerUseMacOSCore/TrustedOrcaApplication.swift b/native/computer-use-macos/Sources/OrcaComputerUseMacOSCore/TrustedOrcaApplication.swift
+index d1b91ebe..41e1bc48 100644
+--- a/native/computer-use-macos/Sources/OrcaComputerUseMacOSCore/TrustedOrcaApplication.swift
++++ b/native/computer-use-macos/Sources/OrcaComputerUseMacOSCore/TrustedOrcaApplication.swift
+@@ -10,6 +10,20 @@ public enum TrustedOrcaApplication {
+     }
+ }
+ 
++/// The packaged local build accepts only its own parent and sidecar, never a generic Electron client.
++public enum OrcaPlusHost {
++    public static func matches(bundleId: String, root: String, host: String, peer: String, command: String) -> Bool {
++        let contents = root + "/Contents"
++        let renderer = contents + "/Frameworks/Orca+ Helper.app/Contents/MacOS/Orca+ Helper"
++        let entry = contents + "/Resources/app.asar.unpacked/out/main/computer-sidecar.js"
++        return bundleId == "com.visionhub.orca-widths"
++            && root.hasPrefix("/") && root.hasSuffix(".app")
++            && host == contents + "/MacOS/Orca+"
++            && (peer == renderer || peer == host)
++            && (command + " ").contains(" " + entry + " ")
++    }
++}
++
+ /// Decides when the helper demands that its socket peer is signed by the helper's own team.
+ public enum AgentPeerSigningPolicy {
+     /// The Team ID a peer must carry, or nil when the helper falls back to bundle-id matching.
+diff --git a/native/computer-use-macos/Tests/OrcaComputerUseMacOSTests/OrcaPlusHostTests.swift b/native/computer-use-macos/Tests/OrcaComputerUseMacOSTests/OrcaPlusHostTests.swift
+new file mode 100644
+index 00000000..c522ae19
+--- /dev/null
++++ b/native/computer-use-macos/Tests/OrcaComputerUseMacOSTests/OrcaPlusHostTests.swift
+@@ -0,0 +1,21 @@
++import XCTest
++import OrcaComputerUseMacOSCore
++
++final class OrcaPlusHostTests: XCTestCase {
++    func testOnlyTheMatchingLocalAppCanConnect() {
++        let root = "/Users/Example Person/Applications/Orca+.app"
++        let binary = root + "/Contents/MacOS/Orca+"
++        let helper = root + "/Contents/Frameworks/Orca+ Helper.app/Contents/MacOS/Orca+ Helper"
++        let cmd = helper + " " + root + "/Contents/Resources/app.asar.unpacked/out/main/computer-sidecar.js"
++        func check(_ id: String = "com.visionhub.orca-widths", host: String, peer: String, command: String) -> Bool {
++            OrcaPlusHost.matches(bundleId: id, root: root, host: host, peer: peer, command: command)
++        }
++        XCTAssertTrue(check(host: binary, peer: helper, command: cmd))
++        XCTAssertFalse(check("com.visionhub.orca-widths.fake",host: binary, peer: helper, command: cmd))
++        XCTAssertFalse(check("com.github.Electron",host: binary, peer: helper, command: cmd))
++        XCTAssertFalse(check(host: "/tmp" + binary, peer: helper, command: cmd))
++        XCTAssertFalse(check(host: binary, peer: "/tmp" + helper, command: cmd))
++        XCTAssertFalse(check(host: binary, peer: helper, command: cmd + ".old"))
++        XCTAssertFalse(check(host: binary, peer: helper, command: "unrelated"))
++    }
++}
+diff --git a/resources/darwin/bin/orca b/resources/darwin/bin/orca
+index c2b23b7c..2d063ac3 100755
+--- a/resources/darwin/bin/orca
++++ b/resources/darwin/bin/orca
+@@ -39,7 +39,7 @@ if [ -z "$APP_PATH" ]; then
+ fi
+ 
+ CONTENTS="$APP_PATH/Contents"
+-ELECTRON="$CONTENTS/MacOS/Orca"
++ELECTRON="$CONTENTS/MacOS/Orca+"
+ CLI="$CONTENTS/Resources/app.asar.unpacked/out/cli/index.js"
+ 
+ export ORCA_NODE_OPTIONS="${NODE_OPTIONS-}"

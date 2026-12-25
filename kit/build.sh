@@ -28,6 +28,12 @@ else
   git apply --3way --index "$patch"
   git diff --cached --check
 fi
+step local-control
+git apply --check "$kit/plus-control.patch"
+git apply "$kit/plus-control.patch"
+export ORCA_COMPUTER_MACOS_BUNDLE_ID=com.visionhub.orca-widths.computer-use
+swift test -j 3 --package-path native/computer-use-macos --filter 'OrcaPlusHostTests|AgentPeerSigningPolicyTests'
+
 git diff --check
 cp "$kit"/*.cjs "$kit"/*.ts "$root/"
 # Give a loaded Mac time to create the hidden test windows.
@@ -84,4 +90,6 @@ node include-template.cjs --install
 app="dist/mac-arm64/Orca+.app"
 codesign -f -s - --deep "$app"
 codesign --verify --deep --strict "$app"
+test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Resources/Orca Computer Use.app/Contents/Info.plist")" = "$ORCA_COMPUTER_MACOS_BUNDLE_ID"
+grep -Fq 'ELECTRON="$CONTENTS/MacOS/Orca+"' "$app/Contents/Resources/bin/orca"
 step verified
