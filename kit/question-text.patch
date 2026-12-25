@@ -1,9 +1,9 @@
 diff --git a/src/renderer/src/attention/pane-question-antigravity.ts b/src/renderer/src/attention/pane-question-antigravity.ts
 new file mode 100644
-index 00000000..000e2596
+index 00000000..8b93b4ce
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-antigravity.ts
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,101 @@
 +/** Orca+: finds the user's own questions in an Antigravity CLI terminal. It writes down an ordinary
 + *  scrolling terminal, a question as bold blue text after "> " with no band, and its input box as an
 + *  unbold ">" between two rules. */
@@ -37,20 +37,28 @@ index 00000000..000e2596
 +  y: number,
 +  cols: number
 +): { texts: string[]; whole: string } {
++  const textAt = (row: number): string | undefined => buffer.getLine(row)?.translateToString(true)
 +  const texts: string[] = []
++  let row = y
 +  do {
-+    texts.push(
-+      buffer
-+        .getLine(y + texts.length)
-+        ?.translateToString(true)
-+        .slice(2)
-+        .trimEnd() ?? ''
-+    )
-+  } while (continuesQuestion(buffer.getLine(y + texts.length)))
-+  const whole = texts.reduce((text, row, index) => {
-+    const next = 1 + cells(row.trimStart().split(' ', 1)[0])
++    // Empty rows belong to the question only when more of it follows them.
++    while (y + texts.length <= row) {
++      texts.push(
++        textAt(y + texts.length)
++          ?.slice(2)
++          .trimEnd() ?? ''
++      )
++    }
++    row += 1
++    while (textAt(row)?.trim() === '') {
++      row += 1
++    }
++  } while (continuesQuestion(buffer.getLine(row)))
++  const whole = texts.reduce((text, line, index) => {
++    const word = 1 + cells(line.trimStart().split(' ', 1)[0])
 +    // A row that had space left for the next word was ended by the user.
-+    return `${text}${2 + cells(texts[index - 1]) + next > cols - 3 ? ' ' : '\n'}${row}`
++    const wrapped = line !== '' && 2 + cells(texts[index - 1]) + word > cols - 3
++    return `${text}${wrapped ? ' ' : '\n'}${line}`
 +  })
 +  return { texts, whole }
 +}
