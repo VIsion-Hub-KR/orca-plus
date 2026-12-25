@@ -49,7 +49,8 @@ async function run(){
  const blueTabs=()=>js(`return [...document.querySelectorAll('[data-tab-id]')].filter(t=>getComputedStyle(t).boxShadow.includes('124, 180, 240')).map(t=>t.dataset.tabId)`)
  const sameBlue=async(keys,label)=>{try{await until(async()=>JSON.stringify((await blue()).sort())===JSON.stringify([...keys].sort()),label)}catch(e){throw Error(label+' '+JSON.stringify({want:keys,got:await blue()}))}}
  const press=(keyCode,modifiers=[])=>{for(const type of ['keyDown','keyUp'])wc.sendInputEvent({type,keyCode,modifiers})}
- const click=async key=>{const [x,y]=await js(`const r=${leafOf(key)}.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/2)]`);for(const type of ['mouseDown','mouseUp'])wc.sendInputEvent({type,x,y,button:'left',clickCount:1})}
+ // In the upper part of the pane: Orca's own cards cover the lower right of the window.
+ const click=async key=>{const [x,y]=await js(`const r=${leafOf(key)}.getBoundingClientRect();return [Math.round(r.left+r.width/2),Math.round(r.top+r.height/4)]`);for(const type of ['mouseDown','mouseUp'])wc.sendInputEvent({type,x,y,button:'left',clickCount:1})}
 
  await click(order[0]);await inside(order[0],'start in the first pane')
  assert.deepEqual(await glowing(),[])
@@ -143,8 +144,27 @@ async function run(){
  status(order[3],'done')
  await sameBlue([],'blue ends')
  await until(async()=>(await glowing()).includes(order[3]),'gold returns')
+ // Orca workers run in panes of their own: the pane that sent them stays blue until the last one is done.
+ // The finish signal of the step before comes about 1.75s late.
+ await delay(3000)
+ for(const k of order){await click(k);await delay(60)}
+ await same([],'all visited')
+ const [sender,one,two,reader]=order
+ const worker=(key,state,dispatchStatus)=>held(key,0,{state,mainAgent:{state,stateStartedAt:Date.now()},...(state==='done'?{turnEndedAt:Date.now(),turnEndDisposition:'identified'}:{}),orchestration:{taskId:'task-'+key,dispatchId:'dispatch-'+key,dispatchStatus,parentPaneKey:sender}})
+ await click(reader);status(sender,'working');worker(one,'working','dispatched');worker(two,'working','dispatched');await sameBlue([sender,one,two],'sender and workers run')
+ const darkOrGold=js(`const p=${leafOf(sender)},end=performance.now()+4500;let bad=0;while(performance.now()<end){if(!getComputedStyle(p,'::after').boxShadow.includes('124, 180, 240'))bad++;await new Promise(requestAnimationFrame)}return bad`)
+ status(sender,'done')
+ assert.equal(await darkOrGold,0,'sender answered and stays blue')
+ require('fs').writeFileSync(process.env.HOME+'/../workers.png',(await wc.capturePage()).toPNG())
+ worker(one,'done','completed');await sameBlue([sender,two],'one worker left')
+ worker(two,'waiting','dispatched');await sameBlue([sender],'a worker that asks still holds its sender')
+ worker(two,'working','dispatched');await sameBlue([sender,two],'worker goes on')
+ worker(two,'done','completed');await sameBlue([],'last worker done')
+ await until(async()=>(await glowing()).includes(sender),'sender turns gold')
+ worker(one,'working','completed');await sameBlue([one],'a settled worker used for something else leaves its old sender alone')
+ worker(one,'done','completed');await sameBlue([],'workers end')
  assert(!w.isVisible())
- console.log('TEST_PASS',JSON.stringify({panes:order.length,glow:2,stays:true,passThrough:true,click:true,dwell:true,typing:true,newWork:true,tabs:true,background:true,atOnce:true,clickKeeps:true,scheduled:true,goldReturns:true,restored:true,sameLook:true,cross:true,rung:rung.length}))
+ console.log('TEST_PASS',JSON.stringify({panes:order.length,glow:2,stays:true,passThrough:true,click:true,dwell:true,typing:true,newWork:true,tabs:true,background:true,atOnce:true,clickKeeps:true,scheduled:true,goldReturns:true,restored:true,sameLook:true,cross:true,workers:true,rung:rung.length}))
 }
 setTimeout(()=>app.exit(7),85000)
 run().then(()=>app.quit(),e=>{console.error('TEST_FAIL',e);app.quit()})

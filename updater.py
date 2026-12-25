@@ -227,7 +227,7 @@ def tests(work):
     g = data["finished"]
     need(g["panes"] == 4 and g["glow"] == 2 and all(g[k] for k in (
         "stays", "passThrough", "click", "dwell", "typing", "newWork", "tabs",
-        "background", "atOnce", "clickKeeps", "scheduled", "goldReturns", "restored", "sameLook", "cross")), "finished glow check failed")
+        "background", "atOnce", "clickKeeps", "scheduled", "goldReturns", "restored", "sameLook", "cross", "workers")), "finished glow check failed")
     q = data["question"]
     need(q["panes"] == 2 and all(q[k] for k in (
         "enlarged", "whole", "colours", "mouse", "follows", "longScrolls", "ownPin",
