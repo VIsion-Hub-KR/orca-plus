@@ -16,8 +16,11 @@ async function run(){
  await until(async()=> (await states()).length===1,'first terminal')
  await js('const s=window.__store.getState(); s.createTab(s.activeWorktreeId,undefined,undefined,{activate:true,drawLocally:true})')
  await delay(850)
- const moved=await js(`const s=window.__store.getState(),id=s.activeWorktreeId;const t=s.unifiedTabsByWorktree[id].find(t=>t.entityId===s.activeTabId);const r=await window.api.runtime.call({method:'window.claim',params:{item:{kind:'tab',hostId:'local',workspaceKey:id,tabId:t.id},target:'new-window',cause:'user',select:true}});return [r.result?.ok,r.result?.code]`)
- console.log('CLAIM',moved);assert(moved[0])
+ const claim=()=>js(`const s=window.__store.getState(),id=s.activeWorktreeId;const t=s.unifiedTabsByWorktree[id].find(t=>t.entityId===s.activeTabId);const r=await window.api.runtime.call({method:'window.claim',params:{item:{kind:'tab',hostId:'local',workspaceKey:id,tabId:t.id},target:'new-window',cause:'user',select:true}});return [r.result?.ok,r.result?.code]`)
+ // Orca gives a new window 10s to get ready; on a busy Mac it closes that window and says target_failed.
+ let moved
+ for(let i=0;i<3;i++){moved=await claim();console.log('CLAIM',moved);if(moved[1]!=='target_failed')break}
+ assert(moved[0])
  const second=await until(()=>BrowserWindow.getAllWindows().find(x=>x!==w&&x.webContents.getURL().includes('index.html')),'new window')
  assert(!second.isVisible()&&!w.isVisible())
  const read=async win=>win.webContents.executeJavaScript('Array.from(window.__paneManagers?.values()??[]).flatMap(m=>m.getPanes()).map(p=>p.terminal.options.fontSize)')

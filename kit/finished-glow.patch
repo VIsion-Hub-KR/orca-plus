@@ -1,5 +1,5 @@
 diff --git a/src/renderer/src/attention/agent-attention-notification-delivery.ts b/src/renderer/src/attention/agent-attention-notification-delivery.ts
-index 8f94232a..9815ffb0 100644
+index 8f94232af..9815ffb09 100644
 --- a/src/renderer/src/attention/agent-attention-notification-delivery.ts
 +++ b/src/renderer/src/attention/agent-attention-notification-delivery.ts
 @@ -1,6 +1,7 @@
@@ -22,16 +22,20 @@ index 8f94232a..9815ffb0 100644
      .then((result) => {
 diff --git a/src/renderer/src/attention/finished-pane-glow.ts b/src/renderer/src/attention/finished-pane-glow.ts
 new file mode 100644
-index 00000000..7198c746
+index 000000000..33cad1f78
 --- /dev/null
 +++ b/src/renderer/src/attention/finished-pane-glow.ts
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,268 @@
 +/** Orca+: a pane whose agent finished (or asks for input) glows gold until the user goes to that pane.
 + *  Unread markers cannot do this: they clear for every pane on screen, so a split never shows which one rang.
-+ *  The look follows the ELDO window glow (eldo-custom/mods/glow/eldo-glow.swift). */
++ *  The look follows the ELDO window glow (eldo-custom/mods/glow/eldo-glow.swift).
++ *  A pane whose agent has answered but whose background work still runs 5 minutes later turns blue instead.
++ *  Blue is a state, not an alert: visiting the pane keeps it, and an unvisited gold returns when the work ends. */
 +import { useAppStore } from '@/store/index'
 +import { addAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 +import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
++import { agentChildWorkLiveness } from '../../../shared/agent-status/child-work/agent-status-child-work-liveness'
++import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
 +
 +const STYLE_ID = 'orca-plus-finished-pane-glow'
 +/** Longer than the 1s rise, so passing through with Option+Tab leaves the glow alone. */
@@ -39,11 +43,17 @@ index 00000000..7198c746
 +/** Coming back to the window refocuses its last pane; that is not a visit to it. */
 +const WINDOW_FOCUS_GRACE_MS = 300
 +const GOLD = '222 173 77'
++const BLUE = '74 144 226'
++const BACKGROUND_MS = 5 * 60_000
++const BACKGROUND_SCAN_MS = 1_000
 +const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift'])
 +
-+type Glow = { pane: string; tab: string; turn: string | undefined; stop: () => void }
++type Selectors = { pane: string; tab: string }
++type Glow = Selectors & { turn: string | undefined; stop: () => void }
 +
 +const glows = new Map<string, Glow>()
++/** Panes painted blue; one that also has a glow shows gold again once its background work ends. */
++let background = new Map<string, Selectors>()
 +/** The last turn the user went to, so a second signal for it cannot light the pane again. */
 +const seenTurns = new Map<string, string>()
 +let dwellTimer: ReturnType<typeof setTimeout> | undefined
@@ -60,7 +70,7 @@ index 00000000..7198c746
 +}
 +
 +/** Selectors, not elements: a pane that parks or remounts keeps its glow. */
-+function selectorsFor(paneKey: string): Pick<Glow, 'pane' | 'tab'> | null {
++function selectorsFor(paneKey: string): Selectors | null {
 +  const sessionId = chatPaneKeySessionId(paneKey)
 +  if (sessionId !== null) {
 +    const tab = Object.values(useAppStore.getState().unifiedTabsByWorktree)
@@ -85,22 +95,18 @@ index 00000000..7198c746
 +  }
 +}
 +
-+function paint(): void {
-+  let style = document.getElementById(STYLE_ID)
-+  if (glows.size === 0) {
-+    style?.remove()
-+    return
++const list = (rows: Selectors[], part: (row: Selectors) => string): string =>
++  rows.map(part).join(',\n')
++
++function goldCss(rows: Selectors[]): string {
++  if (rows.length === 0) {
++    return ''
 +  }
-+  if (!style) {
-+    style = document.createElement('style')
-+    style.id = STYLE_ID
-+    document.head.append(style)
-+  }
-+  const all = [...glows.values()]
 +  const fade = (side: string): string =>
 +    `linear-gradient(to ${side}, rgb(${GOLD} / .42), rgb(${GOLD} / .16) 25%, rgb(${GOLD} / .05) 60%, transparent)`
-+  style.textContent = `
-+${all.map(({ pane }) => `${pane}::after`).join(',\n')} {
++  const panes = list(rows, ({ pane }) => `${pane}::after`)
++  return `
++${panes} {
 +  content: '';
 +  position: absolute;
 +  inset: 0;
@@ -116,15 +122,94 @@ index 00000000..7198c746
 +    orca-plus-glow-rise 1s cubic-bezier(.22, .8, .24, 1),
 +    orca-plus-glow-breathe 2.6s ease-in-out infinite alternate;
 +}
-+${all.map(({ tab }) => tab).join(',\n')} {
++${list(rows, ({ tab }) => tab)} {
 +  background-image: linear-gradient(to top, rgb(${GOLD} / .5), rgb(${GOLD} / .14));
 +  box-shadow: inset 0 0 0 1.5px rgb(${GOLD});
 +}
 +@keyframes orca-plus-glow-rise { from { clip-path: inset(100% 0 0 0) } to { clip-path: inset(0) } }
 +@keyframes orca-plus-glow-breathe { from { opacity: 1 } to { opacity: .62 } }
 +@media (prefers-reduced-motion: reduce) {
-+  ${all.map(({ pane }) => `${pane}::after`).join(',\n  ')} { animation: none }
++  ${panes} { animation: none }
 +}`
++}
++
++/** Edge only and still, so the pane stays comfortable to type in while the work runs. */
++function blueCss(rows: Selectors[]): string {
++  if (rows.length === 0) {
++    return ''
++  }
++  return `
++${list(rows, ({ pane }) => `${pane}::after`)} {
++  content: '';
++  position: absolute;
++  inset: 0;
++  z-index: 29;
++  pointer-events: none;
++  box-shadow: inset 0 0 0 2px rgb(${BLUE}), inset 0 0 18px rgb(${BLUE} / .3);
++}
++${list(rows, ({ tab }) => tab)} {
++  background-image: linear-gradient(to top, rgb(${BLUE} / .4), rgb(${BLUE} / .1));
++  box-shadow: inset 0 0 0 1.5px rgb(${BLUE});
++}`
++}
++
++function paint(): void {
++  let style = document.getElementById(STYLE_ID)
++  if (glows.size === 0 && background.size === 0) {
++    style?.remove()
++    return
++  }
++  if (!style) {
++    style = document.createElement('style')
++    style.id = STYLE_ID
++    document.head.append(style)
++  }
++  // Tabs hold several panes: gold comes last, so a tab with any finished pane reads finished.
++  const gold = [...glows].filter(([paneKey]) => !background.has(paneKey)).map(([, glow]) => glow)
++  style.textContent = blueCss([...background.values()]) + goldCss(gold)
++}
++
++/** The agent answered, and its shells or subagents have kept running since. */
++function runsLongInBackground(row: AgentStatusEntry, now: number): boolean {
++  if (
++    row.state !== 'working' ||
++    row.mainAgent?.state !== 'done' ||
++    row.restoredUnconfirmed === true ||
++    now - row.mainAgent.stateStartedAt < BACKGROUND_MS
++  ) {
++    return false
++  }
++  // Claude also reads as monitoring while only a scheduled wake-up is pending; nothing runs then.
++  return (
++    row.agentType !== 'claude' ||
++    row.workingMode !== 'monitoring' ||
++    (row.backgroundCommands?.length ?? 0) > 0 ||
++    agentChildWorkLiveness(row.children) !== null
++  )
++}
++
++function scanBackground(): void {
++  const now = Date.now()
++  const next = new Map<string, Selectors>()
++  for (const [paneKey, row] of useAppStore.getState().agentStatusByPaneKey) {
++    const selectors = runsLongInBackground(row, now)
++      ? (background.get(paneKey) ?? selectorsFor(paneKey))
++      : null
++    if (selectors) {
++      next.set(paneKey, selectors)
++    }
++  }
++  const changed =
++    next.size !== background.size || [...next.keys()].some((paneKey) => !background.has(paneKey))
++  background = next
++  if (changed) {
++    paint()
++  }
++}
++
++/** A clock, not a subscription: crossing 5 minutes is not a status change. */
++export function installBackgroundPaneGlow(): void {
++  setInterval(scanBackground, BACKGROUND_SCAN_MS)
 +}
 +
 +function putOut(paneKey: string): void {
@@ -209,3 +294,60 @@ index 00000000..7198c746
 +  listen()
 +  paint()
 +}
+diff --git a/src/renderer/src/hooks/ipc-events/agent-status/normalize-agent-status-event.ts b/src/renderer/src/hooks/ipc-events/agent-status/normalize-agent-status-event.ts
+index e8e467540..e19d26baf 100644
+--- a/src/renderer/src/hooks/ipc-events/agent-status/normalize-agent-status-event.ts
++++ b/src/renderer/src/hooks/ipc-events/agent-status/normalize-agent-status-event.ts
+@@ -24,6 +24,7 @@ export function normalizeAgentStatusEvent(
+     sessionBoundary: data.sessionBoundary,
+     turnCompletedAt: data.turnCompletedAt,
+     subagents: data.subagents,
++    backgroundCommands: data.backgroundCommands,
+     mainAgent: data.mainAgent
+   })
+ }
+diff --git a/src/renderer/src/main.tsx b/src/renderer/src/main.tsx
+index 4825639b9..60f99f217 100644
+--- a/src/renderer/src/main.tsx
++++ b/src/renderer/src/main.tsx
+@@ -18,6 +18,7 @@ import { installFocusedHostGestureWake } from './runtime/rpc/calls/focused-host-
+ import { installRelayedWslHostStatuses } from './runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-status-install'
+ import { installAppKeyboardRouter } from './lib/keyboard/app-keyboard-router'
+ import { installOwnerNoticeSound } from './attention/owner-notice-sound'
++import { installBackgroundPaneGlow } from './attention/finished-pane-glow'
+ import { I18nProvider } from './i18n/I18nProvider'
+ import { useTranslate } from './i18n/use-translate'
+ import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
+@@ -45,6 +46,7 @@ const disposeRelayedWslHostStatuses = installRelayedWslHostStatuses()
+ import.meta.hot?.dispose(disposeRelayedWslHostStatuses)
+ installAppKeyboardRouter()
+ installOwnerNoticeSound()
++installBackgroundPaneGlow()
+ installAutomationHostDiagnostic()
+ // Track from startup: a browser page can take focus before the lazy terminal chunk mounts.
+ trackPageFocusLossForTerminalIme()
+diff --git a/src/renderer/src/store/slices/agent-status/live-status/agent-status-live-entry-builder.ts b/src/renderer/src/store/slices/agent-status/live-status/agent-status-live-entry-builder.ts
+index 685d66510..6b18c86f8 100644
+--- a/src/renderer/src/store/slices/agent-status/live-status/agent-status-live-entry-builder.ts
++++ b/src/renderer/src/store/slices/agent-status/live-status/agent-status-live-entry-builder.ts
+@@ -224,6 +224,7 @@ export function buildAgentStatusLiveEntry(
+     orchestration,
+     ...(payload.subagentObservation ? { subagentObservation: payload.subagentObservation } : {}),
+     ...liveEntryChildFields(existing, payload),
++    ...(payload.backgroundCommands ? { backgroundCommands: payload.backgroundCommands } : {}),
+     ...(mainAgent ? { mainAgent } : {}),
+     ...(providerSession ? { providerSession } : {}),
+     ...(orcaSessionId !== undefined ? { orcaSessionId } : {}),
+diff --git a/src/shared/agent-status/contracts/agent-status-types.ts b/src/shared/agent-status/contracts/agent-status-types.ts
+index 6763b0c9c..518be75d9 100644
+--- a/src/shared/agent-status/contracts/agent-status-types.ts
++++ b/src/shared/agent-status/contracts/agent-status-types.ts
+@@ -131,6 +131,8 @@ export type AgentStatusEntry = {
+   /** Live in-process subagents/teammates of this pane's session. Absent when
+    *  none are tracked; the sidebar derives indented child rows from it. */
+   subagents?: AgentSubagentSnapshot[]
++  /** Orca+: what the background shells run; see AgentStatusPayload.backgroundCommands. */
++  backgroundCommands?: string[]
+   /** The main agent's own state; absent from old hosts and from writers that carry no main agent fact
+    *  (OSC, launch seeds), where readers fall back to `state`. */
+   mainAgent?: AgentMainAgentStatus
