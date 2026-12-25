@@ -34,7 +34,16 @@ async function run(){
  const leafOf=key=>`document.querySelector('[data-terminal-tab-id="${key.split(':')[0]}"] .pane[data-leaf-id="${key.split(':')[1]}"]')`
  const ptyOf=key=>js(`return ${leafOf(key)}.dataset.ptyId`)
  const type=async(key,text)=>js(`window.api.pty.write(${JSON.stringify(await ptyOf(key))},${JSON.stringify(text)})`)
- const status=(paneKey,agentType,prompt)=>{const at=Date.now();wc.send('agentStatus:set',{state:'working',prompt,agentType,paneKey,tabId:paneKey.split(':')[0],worktreeId,connectionId:null,receivedAt:at,stateStartedAt:at})}
+ // Transcripts as both agents write them; one long turn puts the question many rows back.
+ const home=process.env.HOME,ids={claude:'11111111-2222-4333-8444-555555555555',codex:'01a20000-0000-7000-8000-000000000001'}
+ const paths={claude:`${home}/.claude/projects/sample/${ids.claude}.jsonl`,codex:`${home}/.codex/sessions/2026/12/25/rollout-2026-12-25T10-00-00-${ids.codex}.jsonl`}
+ for(const p of Object.values(paths)){fs.mkdirSync(require('path').dirname(p),{recursive:true});fs.writeFileSync(p,'')}
+ let row=0
+ const time=()=>new Date(1766620000000+row*1000).toISOString()
+ const log={claude:(role,text)=>fs.appendFileSync(paths.claude,JSON.stringify({type:role,uuid:`c-${++row}`,sessionId:ids.claude,timestamp:time(),message:{role,content:role==='user'?text:[{type:'text',text}]}})+'\n'),
+  codex:(role,text)=>fs.appendFileSync(paths.codex,JSON.stringify({timestamp:time(),ordinal:++row,type:'event_msg',payload:{type:'item_completed',item:{type:role==='user'?'UserMessage':'AgentMessage',id:`x-${row}`,content:[{type:'text',text}]}}})+'\n')}
+ const turn=(agent,question,rows)=>{log[agent]('user',question);for(let i=0;i<rows;i++)log[agent]('assistant',`작업 ${row}`)}
+ const status=(paneKey,agentType,prompt,known=true)=>{const at=Date.now();wc.send('agentStatus:set',{state:'working',prompt,...(known?{providerSession:{key:'session_id',id:ids[agentType],transcriptPath:paths[agentType]}}:{}),agentType,paneKey,tabId:paneKey.split(':')[0],worktreeId,connectionId:null,receivedAt:at,stateStartedAt:at})}
  const size=async key=>{const f=`${process.env.HOME}/size-${key.slice(-4)}`;await type(key,`stty size > ${f}\r`);return until(()=>fs.existsSync(f)&&/^\d+ \d+/.test(fs.readFileSync(f,'utf8'))&&fs.readFileSync(f,'utf8').trim().split(' ').map(Number),'size')}
  const sizes={[claude]:await size(claude),[codex]:await size(codex)}
  // Each pane shows the frame file it is told to.
@@ -43,53 +52,78 @@ async function run(){
  let n=0
  const show=async(key,bytes)=>{const f=`${process.env.HOME}/frame-${n++}`;fs.writeFileSync(f,bytes);await type(key,f+'\r')}
  const look=key=>js(`const p=${leafOf(key)},s=p.querySelector('.xterm-screen'),r=s.getBoundingClientRect();
-  const of=n=>{const b=n.getBoundingClientRect(),t=n.lastElementChild,c=getComputedStyle(t);return {text:t.textContent,size:c.fontSize,weight:c.fontWeight,top:b.top-r.top,height:b.height,bg:getComputedStyle(n).backgroundColor,right:Math.round(t.getBoundingClientRect().right-r.right)}}
+  const of=n=>{const b=n.getBoundingClientRect(),t=n.lastElementChild,c=getComputedStyle(t),k=t.getBoundingClientRect();return {text:t.textContent,size:parseFloat(c.fontSize),weight:c.fontWeight,color:c.color,top:b.top-r.top,height:b.height,above:k.top-b.top,below:b.bottom-k.bottom,bg:getComputedStyle(n).backgroundColor,right:Math.round(k.right-r.right),hidden:n.scrollHeight-n.clientHeight,sideways:n.scrollWidth-n.clientWidth,scroll:n.scrollTop}}
   return {rows:[...p.querySelectorAll('.orca-plus-question')].map(of),bar:[...p.querySelectorAll('.orca-plus-question-pinned')].map(of),height:r.height}`)
  const expect=async(key,label,test)=>{let got;try{return await until(async()=>{got=await look(key);return test(got)&&got},label)}catch{throw Error(label+' '+JSON.stringify(got))}}
  const shot=async name=>{await delay(500);fs.writeFileSync(`${process.env.HOME}/../${name}.png`,(await wc.capturePage()).toPNG())}
  const [cr,cc]=sizes[claude],[xr,xc]=sizes[codex]
  const ask='제목, 날짜는 목록에서 제거하고 본문에만 넣어',second='12월 표지를 "겨울의 아침" 만드는 걸로 하자. 그 다음에는 발표자료에도 들어가니까 보기 좋을 거 같아.'
+ const full='테두리표시 기능은 잘 구현 되었는데, 너무 진하게 파란색이다.[Image #2] 이렇게 하자. 가운데는 비우고 가장자리만 금빛으로 번지게 해 줘.\n두 번째 줄도 모두 보여야 해.'
  const text=r=>r.map(x=>x.text).join('|')
+ const wholeRows=(g,rows)=>{const n=g.bar[0].height/(g.height/rows);assert(Math.abs(n-Math.round(n))<.05,'covers whole rows');return Math.round(n)}
 
- // 1. A question on screen is bold and 3 larger, on its own cells; nothing is pinned.
+ // 1. A question on screen is bold and 6 larger, with room above and below; nothing is pinned.
  status(claude,'claude',ask);status(codex,'codex',second)
  await show(claude,frame([...answer(4),...claudeAsk([ask,'src/renderer/index.ts 도 같이 봐줘'],cc),''],claudeBox(cc),cr))
- await show(codex,frame([...answer(4),...codexAsk(['12월 표지를 "겨울의 아침" 만드는 걸로 하자.','보기 좋을 거 같아.'],xc),''],codexBox(xc),xr))
- for(const [key,want,rows,first] of [[claude,ask+'|src/renderer/index.ts 도 같이 봐줘',cr,4],[codex,'12월 표지를 "겨울의 아침" 만드는 걸로 하자.|보기 좋을 거 같아.',xr,5]]){
+ await show(codex,frame([...answer(4),...codexAsk(['12월 표지를 "겨울의 아침"','보기 좋을 거 같아.'],xc),''],codexBox(xc),xr))
+ for(const [key,want,rows,top,lines] of [[claude,ask+'\nsrc/renderer/index.ts 도 같이 봐줘',cr,3,4],[codex,'12월 표지를 "겨울의 아침"\n보기 좋을 거 같아.',xr,3,6]]){
   const g=await expect(key,'questions enlarged',g=>text(g.rows)===want&&!g.bar.length)
-  const cell=g.height/rows
-  g.rows.forEach((r,i)=>{assert.equal(r.size,'19px');assert.equal(r.weight,'700');assert(Math.abs(r.top-(first+i)*cell)<1,'row place');assert(Math.abs(r.height-cell)<1);assert(r.right<=1,'inside the pane')})
+  const cell=g.height/rows,b=g.rows[0]
+  assert.equal(b.size,22);assert.equal(b.weight,'700')
+  assert(b.top>=top*cell&&b.top+b.height<=(top+lines)*cell,'only empty rows are used '+JSON.stringify([b,cell]))
+  assert(b.above>=7&&Math.abs(b.above-b.below)<1.5,'even room '+JSON.stringify(b));assert(b.right<=1,'inside the pane')
  }
  await shot('question')
- // 2. At the bottom, with the question scrolled away, the last question is pinned.
+ // Selecting other text leaves it drawn; selecting the question gives the terminal's own highlight.
+ const select=(key,row,count)=>js(`const l=${leafOf(key)},t=window.__paneManagers.get('${key.split(':')[0]}').getPanes().find(p=>p.leafId==='${key.split(':')[1]}').terminal;${count?`t.selectLines(${row},${row+count-1})`:'t.clearSelection()'}`)
+ await select(claude,0,1);await delay(400);assert.equal((await look(claude)).rows.length,1,'selection elsewhere')
+ await select(claude,4,1);await expect(claude,'selected question',g=>!g.rows.length)
+ await select(claude,0,0);await expect(claude,'selection cleared',g=>g.rows.length===1)
+ // Text right against the question is never covered.
+ await show(claude,frame([...answer(3),...claudeAsk(['붙은 질문'],cc),'  ⎿ 바로 아래 글'],claudeBox(cc),cr))
+ {const g=await expect(claude,'tight question',g=>text(g.rows)==='붙은 질문'),cell=g.height/cr,b=g.rows[0];assert(b.top>=3*cell-1&&b.top+b.height<=4*cell+1,'keeps to its row');assert(b.size>=16)}
+
+ // 2. At the bottom, the last question is pinned whole, though the status row is empty or cut and the turn is long.
+ turn('claude','예전 질문입니다',3);turn('claude',full,200);log.claude('user','[Image: source: /tmp/a.png]')
+ turn('codex','회의 안건에 추가할 내용을 만들어. 이걸 만들면서 누가 어떤 일정을 맡았는지 작성하는거야',3);turn('codex',second+' 끝까지 보여야 합니다.',5)
+ status(claude,'claude','');status(codex,'codex',second+' 끝까지 보여야 합니다.')
  await show(claude,frame([],claudeBox(cc),cr));await show(codex,frame([],codexBox(xc),xr))
- for(const [key,want,rows] of [[claude,ask,cr],[codex,second,xr]]){
-  const g=await expect(key,'pinned at the bottom',g=>g.bar[0]?.text===want&&!g.rows.length)
-  const cell=g.height/rows,b=g.bar[0]
-  assert.equal(b.size,'19px');assert.equal(b.weight,'700');assert(Math.abs(b.top)<1)
-  assert(Math.abs(b.height/cell-Math.round(b.height/cell))<.05&&b.height/cell<4,'covers whole rows')
+ for(const [key,want,rows] of [[claude,full,cr],[codex,second+' 끝까지 보여야 합니다.',xr]]){
+  const g=await expect(key,'whole question pinned',g=>g.bar[0]?.text===want&&!g.rows.length),b=g.bar[0]
+  assert.equal(b.size,22);assert.equal(b.weight,'700');assert(Math.abs(b.top)<1);assert(wholeRows(g,rows)<=rows/2)
+  assert(b.hidden<=0,'nothing cut '+JSON.stringify(b));assert(b.above>=12&&b.below>=12&&Math.abs(b.above-b.below)<1.5,'even room '+JSON.stringify(b));assert(b.right<=0)
  }
  await shot('question-pinned')
- // It keeps the agent's own colours, lets the mouse through and never resizes the terminal.
  assert.equal((await look(claude)).bar[0].bg,'rgb(18, 58, 99)')
  assert(await js(`const r=${leafOf(claude)}.querySelector('.orca-plus-question-pinned').getBoundingClientRect();return !document.elementFromPoint(r.left+30,r.top+10).closest('.orca-plus-question-layer')`),'mouse passes through')
- status(claude,'claude','새 질문')
- await expect(claude,'follows a new question without output',g=>g.bar[0]?.text==='새 질문')
- status(claude,'claude','긴 질문입니다. '.repeat(20).trim())
- const long=await expect(claude,'long question',g=>g.bar[0]?.text.startsWith('긴 질문'))
- assert(long.bar[0].height/(long.height/cr)<4,'two lines at most')
- // 3. Scrolled up, the agent pins its own line: that one is enlarged and ours steps aside.
- await show(claude,frame(claudeAsk([ask],cc),claudeBox(cc),cr));await show(codex,frame(codexPinned('회의 안건에 추가할 내용을 만들어 …',xc),codexBox(xc),xr))
- await expect(claude,'own pin of Claude',g=>text(g.rows)===ask&&!g.bar.length)
- await expect(codex,'own pin of Codex',g=>text(g.rows)==='회의 안건에 추가할 내용을 만들어 …'&&!g.bar.length)
+ // A new turn shows at once from the status row, then whole from the transcript, past many rows.
+ status(claude,'claude','새 질문');await expect(claude,'follows a new question without output',g=>g.bar[0]?.text==='새 질문')
+ const long='긴 질문입니다. '.repeat(120).trim();turn('claude',long,170)
+ status(claude,'claude',long.slice(0,199)+'…');const g=await expect(claude,'long question whole',g=>g.bar[0]?.text===long)
+ // Past half the pane it scrolls inside its band, and output does not lose the place.
+ assert(g.bar[0].sideways<=0,'no sideways scroll');assert(g.bar[0].hidden>0&&wholeRows(g,cr)<=cr/2,'half the pane at most')
+ const p=await js(`const r=${leafOf(claude)}.querySelector('.orca-plus-question-pinned').getBoundingClientRect();return {x:Math.round(r.left+60),y:Math.round(r.top+60)}`)
+ await wc.debugger.sendCommand('Input.dispatchMouseEvent',{type:'mouseWheel',...p,deltaX:0,deltaY:120})
+ const moved=(await expect(claude,'scrolls',g=>g.bar[0]?.scroll>0)).bar[0].scroll
+ await shot('question-long')
+ await show(claude,frame([],claudeBox(cc),cr)+E+'5;3H출력');await delay(600);assert((await look(claude)).bar[0].scroll>=moved,'keeps the place')
+
+ // 3. Scrolled up, the agent pins one cut row: the whole question is drawn there instead, selected or not.
+ const cut='테두리표시 기능은 잘 구현 되었는데, 너무 진…'
+ await show(claude,frame([`${E}38;2;80;80;80;48;2;18;58;99m❯ ${fill(cut,cc-2)}${RESET}`],claudeBox(cc),cr));await show(codex,frame(codexPinned('회의 안건에 추가할 내용을 만들어. 이걸 …',xc),codexBox(xc),xr))
+ {const g=await expect(claude,'own pin of Claude',g=>g.bar[0]?.text===full&&!g.rows.length);assert.notEqual(g.bar[0].color,'rgb(80, 80, 80)');assert(g.bar[0].hidden<=0)}
+ await expect(codex,'own pin of Codex',g=>g.bar[0]?.text==='회의 안건에 추가할 내용을 만들어. 이걸 만들면서 누가 어떤 일정을 맡았는지 작성하는거야'&&!g.rows.length)
+ await select(claude,0,1);await delay(400);assert.equal((await look(claude)).bar[0]?.text,full,'selected pin');await shot('question-ownpin');await select(claude,0,0)
  // 4. Another full-screen program or the shell gets nothing.
  await show(claude,E+'?1049h'+E+'H'+E+'2J'+'~\r\n~\r\n"file" 12L');await show(codex,E+'?1049l')
  for(const k of [claude,codex])await expect(k,'nothing outside the agent',g=>!g.rows.length&&!g.bar.length)
  await show(codex,frame([],codexBox(xc),xr));await expect(codex,'comes back',g=>g.bar.length===1)
- status(codex,'codex','');await expect(codex,'no question, no bar',g=>!g.bar.length)
+
+ // Without a transcript the status row's text is used; with neither there is no bar.
+ status(codex,'codex','기록 없는 질문',false);await expect(codex,'status row only',g=>['기록 없는 질문'].includes(g.bar[0]?.text))
  for(const k of [claude,codex]){await type(k,'\x03');await delay(300);fs.rmSync(`${process.env.HOME}/size-${k.slice(-4)}`);assert.deepEqual(await size(k),sizes[k])}
  assert(!w.isVisible())
- console.log('TEST_PASS',JSON.stringify({panes:2,enlarged:true,pinned:true,colours:true,mouse:true,follows:true,ownPin:true,otherPrograms:true,sizeKept:true}))
+ console.log('TEST_PASS',JSON.stringify({panes:2,enlarged:true,whole:true,colours:true,mouse:true,follows:true,longScrolls:true,ownPin:true,selection:true,otherPrograms:true,sizeKept:true}))
 }
 setTimeout(()=>app.exit(7),85000)
 run().then(()=>app.quit(),e=>{console.error('TEST_FAIL',e);app.quit()})
