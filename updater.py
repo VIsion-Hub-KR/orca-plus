@@ -183,9 +183,13 @@ def compatible(app):
 
 
 def active():
-    processes = sp.check_output(
-        ["/bin/ps", "-axww", "-o", "comm="], text=True, timeout=10
-    )
+    try:
+        processes = sp.check_output(
+            ["/bin/ps", "-axww", "-o", "comm="], text=True, timeout=10
+        )
+    except sp.TimeoutExpired:
+        # A busy Mac answers late. Without an answer the app counts as running: nothing is swapped, the build is kept.
+        return True
     # The terminal host and relay outlive the window by design; only the app itself blocks a swap.
     return any(
         x.strip() == str(APP) + "/Contents/MacOS/Orca+" for x in processes.splitlines()

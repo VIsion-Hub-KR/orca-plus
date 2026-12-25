@@ -81,6 +81,7 @@ cp package.json ../fixture/
 for i in node_modules resources config src; do ln -s "$PWD/$i" "../fixture/$i"; done
 (cd .. && bun parked.ts && bun layout.ts)
 for testname in overlap multi-window chords cycle finished question; do
+ for start in 1 2 3; do
  step "$testname"
  p=$(mktemp -d /tmp/ow-test.XXXXXXXX)
  trap '/bin/rm -rf "${p:?}"' EXIT
@@ -93,9 +94,6 @@ for testname in overlap multi-window chords cycle finished question; do
  (cd ../fixture && env -i PATH="$PATH" SHELL=/bin/zsh TMPDIR="$TMPDIR" USER="$USER" LANG=en_US.UTF-8 HOME="$p/home" USERPROFILE="$p/home" ORCA_E2E_USER_DATA_DIR="$p" ORCA_E2E_HOME_DIR="$p/home" ORCA_DISABLE_MACOS_LOGIN_SHELL=1 NODE_ENV=development ORCA_E2E_HEADLESS=1 ORCA_BACKGROUND_LAUNCH=1 node_modules/electron/dist/Electron.app/Contents/MacOS/Electron --password-store=basic --use-mock-keychain "$PWD" -ApplePersistenceIgnoreState YES) > "../$testname.log" 2>&1 && code=0 || code=$?
  # A test app's terminal helpers outlive it; left running they fill the Mac's terminal limit.
  pkill -f "$root/source/node_modules/.*lectron" || true
- test "$code" = 0
- grep '^TEST_PASS ' "../$testname.log"
- if grep -q 'TEST_FAIL' "../$testname.log"; then exit 1; fi
  # A test app's last helper may still write here while it ends; then the folder is not empty for a moment.
  for try in 1 2 3 4 5 6 7 8 9 10; do
   if /bin/rm -rf "${p:?}"; then break; fi
@@ -103,6 +101,14 @@ for testname in overlap multi-window chords cycle finished question; do
   sleep 1
  done
  trap - EXIT
+ # On a busy Mac the first window may not open in time; nothing was tested then. Any other failure counts.
+ if ! grep -q '^TEST_FAIL Error: window$' "../$testname.log"; then break; fi
+ echo "window did not open ($start)"
+ sleep 10
+ done
+ test "$code" = 0
+ grep '^TEST_PASS ' "../$testname.log"
+ if grep -q 'TEST_FAIL' "../$testname.log"; then exit 1; fi
 done
 step production
 node_modules/.bin/electron-vite build
