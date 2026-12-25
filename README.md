@@ -39,6 +39,16 @@ version: "zoom.27"
 
 공식 Orca를 쓰고 있었다면 먼저 닫으세요. 쓰던 대화와 로그인은 그대로 이어집니다.
 
+### Windows에서 브라우저가 파일을 막으면
+
+아직 받은 사람이 적은 파일이라 브라우저가 한 번 멈춥니다. Edge에서는 이렇게 받습니다.
+
+1. 파일 옆의 **···** 을 누르고 **유지**를 누릅니다.
+2. 파란 단추는 **삭제**입니다. 누르지 말고, 그 옆의 화살표를 누릅니다.
+3. **그래도 계속**을 누릅니다.
+
+![점 세 개, 유지, 화살표, 그래도 계속을 차례로 누릅니다](https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-83/keep.png)
+
 ### Windows에 설치하기
 
 1. 받은 파일을 두 번 누릅니다.
@@ -233,6 +243,7 @@ bash ../orca-plus/kit/sign.sh setup
 | 2026-12-25 | 1.4.322 · zoom.27 | Claude Code를 일반 화면으로 쓰면 질문 띠와 버튼이 나오지 않습니다 | 버그 | [#79](https://github.com/VIsion-Hub-KR/orca-plus/issues/79) | [#82](https://github.com/VIsion-Hub-KR/orca-plus/pull/82) |
 | 2026-12-25 | 1.4.322 · zoom.27 | 앱을 꺼 둔 사이에 끝난 칸이 다시 켜도 파란빛으로 남습니다 | 버그 | [#80](https://github.com/VIsion-Hub-KR/orca-plus/issues/80) | [#82](https://github.com/VIsion-Hub-KR/orca-plus/pull/82) |
 | 2026-12-26 | 1.4.322 · zoom.27 | 설치 파일 배포하기 (Windows · 맥) | 기능 | [#81](https://github.com/VIsion-Hub-KR/orca-plus/issues/81) | [#82](https://github.com/VIsion-Hub-KR/orca-plus/pull/82) |
+| 2026-12-26 | 1.4.322 · zoom.27 | 브라우저가 설치 파일을 막을 때 누를 곳 알리기 | 문서 | [#83](https://github.com/VIsion-Hub-KR/orca-plus/issues/83) | [#84](https://github.com/VIsion-Hub-KR/orca-plus/pull/84) |
 
 zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. zoom.12 뒤에 설치한 판은 zoom.20, 23, 24입니다. zoom.26은 배포하지 않고 zoom.27에 합쳤습니다.
 
@@ -248,6 +259,7 @@ zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. 
 **zoom.27 · 2026.12.26.(토) · 내려받기와 Windows**
 
 - 맨 위에 내려받기와 설치 방법을 넣었습니다.
+- 브라우저가 파일을 막을 때 누를 곳을 그림으로 넣었습니다.
 - Windows 단축키와 이번 판의 변경을 적었습니다.
 </toggle>
 
