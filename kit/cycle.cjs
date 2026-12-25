@@ -17,12 +17,18 @@ async function run(){
  await js(`const s=window.__store.getState();const id=s.activeWorktreeId;const first=s.groupsByWorktree[id][0].id;
  const add=(group)=>{const g=s.createEmptySplitGroup(id,group,'right');s.createTab(id,g);return g}
  const b=add(first);add(b);window.__cycleMiddle=b;s.focusGroup(id,first)`)
- await until(async()=> (await leaves()).length===3,'three groups')
+ const attached=n=>js(`const l=[...document.querySelectorAll('[data-terminal-tab-id] .pane[data-leaf-id]')].filter(l=>l.offsetParent!==null);return l.length===${n}&&l.every(x=>x.dataset.ptyId)`)
+ await until(()=>attached(3),'three groups')
  await delay(600)
- await js(`const s=window.__store.getState();const id=s.activeWorktreeId;const g=s.groupsByWorktree[id].find(x=>x.id===window.__cycleMiddle);
- const tab=s.unifiedTabsByWorktree[id].find(t=>t.id===g.activeTabId);const m=window.__paneManagers.get(tab.entityId);m.splitPane(m.getPanes()[0].id,'vertical')`)
+ // Split as the user does (Cmd+D); a pane made behind the app's back is swept away later.
+ await js(`const s=window.__store.getState();const id=s.activeWorktreeId;s.focusGroup(id,window.__cycleMiddle);const g=s.groupsByWorktree[id].find(x=>x.id===window.__cycleMiddle);
+ const tab=s.unifiedTabsByWorktree[id].find(t=>t.id===g.activeTabId);document.querySelector('[data-terminal-tab-id="'+tab.entityId+'"] .xterm-helper-textarea').focus()`)
+ await delay(300)
+ for(const type of ['keyDown','keyUp'])wc.sendInputEvent({type,keyCode:'d',modifiers:['meta']})
  const order=await until(async()=>{const l=await leaves();return l.length===4&&l},'split middle')
+ await until(()=>attached(4),'split attached')
  await delay(600)
+ assert.deepEqual(await leaves(),order)
  const focused=()=>js(`const e=document.activeElement;const l=e?.closest('[data-leaf-id]');const t=e?.closest('[data-terminal-tab-id]');return l&&t?t.getAttribute('data-terminal-tab-id')+':'+l.getAttribute('data-leaf-id'):null`)
  await js(`document.querySelector('[data-terminal-tab-id] [data-leaf-id="${order[0].split(':')[1]}"] .xterm-helper-textarea').focus()`)
  await until(async()=> (await focused())===order[0],'start focus')

@@ -5,7 +5,7 @@ v=$1
 kit=$2
 root=$PWD
 export ORCA_BACKGROUND_LAUNCH=1 CSC_IDENTITY_AUTO_DISCOVERY=false GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.8" CI=1
+export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.9" CI=1
 unset NODE_OPTIONS GH_TOKEN GITHUB_TOKEN
 if [[ -d "$HOME/.rustup/toolchains/1.95.0-aarch64-apple-darwin" ]]; then export RUSTUP_TOOLCHAIN=1.95.0-aarch64-apple-darwin; fi
 step(){ echo "== $* $(date +%T)"; }
@@ -31,13 +31,23 @@ fi
 step local-control
 git apply --check "$kit/plus-control.patch"
 git apply "$kit/plus-control.patch"
+step finished-glow
+glow="$kit/finished-glow.patch"
+if git apply --check "$glow"; then
+  git apply "$glow"
+else
+  git fetch --quiet --no-tags --depth=1 https://github.com/stablyai/orca.git refs/tags/v1.4.320
+  test "$(git rev-parse 'FETCH_HEAD^{commit}')" = 'c8fecc7869c364120d9b0c0b45bdf128e4a5a538'
+  git add -A
+  git apply --3way --index "$glow"
+fi
 export ORCA_COMPUTER_MACOS_BUNDLE_ID=com.visionhub.orca-widths.computer-use
 swift test -j 3 --package-path native/computer-use-macos --filter 'OrcaPlusHostTests|AgentPeerSigningPolicyTests'
 
 git diff --check
 cp "$kit"/*.cjs "$kit"/*.ts "$root/"
 # Give a loaded Mac time to create the hidden test windows.
-sed -i '' 's/i<160/i<400/;s/55000/95000/;s/85000/125000/' "$root/overlap.cjs" "$root/multi-window.cjs" "$root/chords.cjs" "$root/cycle.cjs"
+sed -i '' 's/i<160/i<400/;s/55000/95000/;s/85000/125000/' "$root/overlap.cjs" "$root/multi-window.cjs" "$root/chords.cjs" "$root/cycle.cjs" "$root/finished.cjs"
 step dependencies
 pnpm install --frozen-lockfile --ignore-scripts
 if [[ "$(bun --version)" == "$(cat config/.bun-version)" ]]; then
@@ -56,6 +66,8 @@ node config/scripts/cli-build/build-cli.mjs
 node config/scripts/cli-build/verify-cli-bin.mjs --fix-executable --fix-package-json
 pnpm build:mobile-web
 step typecheck
+# macOS checks a new binary on its first run; on a busy Mac that outlasts the typecheck's 2s probe.
+for _ in 1 2 3; do node_modules/bun/bin/bun.exe --version; done
 pnpm tc:web
 pnpm tc:node
 step fixture
@@ -65,7 +77,7 @@ cp -cR out ../fixture/out
 cp package.json ../fixture/
 for i in node_modules resources config src; do ln -s "$PWD/$i" "../fixture/$i"; done
 (cd .. && bun parked.ts && bun layout.ts)
-for testname in overlap multi-window chords cycle; do
+for testname in overlap multi-window chords cycle finished; do
  step "$testname"
  p=$(mktemp -d /tmp/ow-test.XXXXXXXX)
  trap '/bin/rm -rf "${p:?}"' EXIT

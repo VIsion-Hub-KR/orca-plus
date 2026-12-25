@@ -29,7 +29,7 @@ TICKET = ROOT / "candidate.json"
 RECEIPT = ROOT / "installed.json"
 LABEL = "com.visionhub.orca-widths-updater"
 REQ = 'anchor apple generic and identifier "com.stablyai.orca" and certificate leaf[subject.OU] = "6CX3WHS9HZ"'
-SUFFIX = "-local.zoom.8"
+SUFFIX = "-local.zoom.9"
 
 
 def need(ok, detail):
@@ -130,6 +130,14 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def glows(out):
+    # Window code ships unpacked, beside app.asar rather than inside it.
+    return any(
+        b"orca-plus-finished-pane-glow" in f.read_bytes()
+        for f in (out / "renderer/assets").glob("*.js")
+    )
+
+
 def verify(app, ticket=None):
     v = identified(app)
     signature(app)
@@ -148,6 +156,7 @@ def verify(app, ticket=None):
     fp = hashlib.sha256(b).hexdigest()
     if v.endswith(SUFFIX):
         need(b"terminal:equalize-groups" in b, "missing native group shortcut")
+        need(glows(res / "app.asar.unpacked/out"), "missing finished glow")
     if ticket:
         need(
             v == ticket["target"]["version"] + SUFFIX
@@ -190,7 +199,7 @@ def swap(a, b):
 
 def tests(work):
     data = {}
-    for name in ["overlap", "multi-window", "chords", "cycle"]:
+    for name in ["overlap", "multi-window", "chords", "cycle", "finished"]:
         log = (work / (name + ".log")).read_text(errors="replace")
         lines = [x[10:] for x in log.splitlines() if x.startswith("TEST_PASS ")]
         need("TEST_FAIL" not in log and len(lines) == 1, "missing fixture result")
@@ -213,6 +222,9 @@ def tests(work):
     y = data["cycle"]
     need(y["panes"] == 4 and y["forward"] == 4 and y["backward"] == 4 and y["wrap"]
          and y["ime"] and y["negative"] == 5 and y["groupFollows"], "pane cycle check failed")
+    g = data["finished"]
+    need(g["panes"] == 4 and g["glow"] == 2 and all(g[k] for k in (
+        "stays", "passThrough", "click", "dwell", "typing", "newWork", "tabs")), "finished glow check failed")
     return data
 
 
@@ -258,7 +270,7 @@ def build(target):
                         os.killpg(p.pid, signal.SIGKILL)
                         p.wait()
                 raise
-        for name in ["overlap.log", "multi-window.log", "chords.log", "cycle.log"]:
+        for name in ["overlap.log", "multi-window.log", "chords.log", "cycle.log", "finished.log"]:
             if (w / name).exists():
                 shutil.copyfile(w / name, ROOT / name)
         need(result == 0, "build/test failed, see build.log")

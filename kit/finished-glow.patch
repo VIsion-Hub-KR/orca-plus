@@ -1,0 +1,211 @@
+diff --git a/src/renderer/src/attention/agent-attention-notification-delivery.ts b/src/renderer/src/attention/agent-attention-notification-delivery.ts
+index 8f94232a..9815ffb0 100644
+--- a/src/renderer/src/attention/agent-attention-notification-delivery.ts
++++ b/src/renderer/src/attention/agent-attention-notification-delivery.ts
+@@ -1,6 +1,7 @@
+ /** Share delivery, success sound and blocked-permission fallback across surfaces; callers own message content. Main applies banner preferences after mobile fanout, so callers cannot promise a banner. */
+ import { playDesktopNotificationSound } from '@/lib/notifications/desktop-notification-sound'
+ import { showBlockedNotificationFallbackToast } from '@/lib/notifications/blocked-notification-fallback'
++import { lightFinishedPane } from './finished-pane-glow'
+ import type {
+   NotificationDispatchRequest,
+   NotificationDispatchResult
+@@ -16,6 +17,9 @@ export function deliverAgentAttentionNotification(
+   sound: AgentAttentionNotificationSound,
+   onResult?: (result: NotificationDispatchResult | null) => void
+ ): void {
++  if (request.source === 'agent-task-complete') {
++    lightFinishedPane(request.paneKey)
++  }
+   void window.api.notifications
+     .dispatch(request)
+     .then((result) => {
+diff --git a/src/renderer/src/attention/finished-pane-glow.ts b/src/renderer/src/attention/finished-pane-glow.ts
+new file mode 100644
+index 00000000..7198c746
+--- /dev/null
++++ b/src/renderer/src/attention/finished-pane-glow.ts
+@@ -0,0 +1,183 @@
++/** Orca+: a pane whose agent finished (or asks for input) glows gold until the user goes to that pane.
++ *  Unread markers cannot do this: they clear for every pane on screen, so a split never shows which one rang.
++ *  The look follows the ELDO window glow (eldo-custom/mods/glow/eldo-glow.swift). */
++import { useAppStore } from '@/store/index'
++import { addAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
++import { chatPaneKeySessionId } from '../../../shared/agent-session/view/chat-pane-address'
++
++const STYLE_ID = 'orca-plus-finished-pane-glow'
++/** Longer than the 1s rise, so passing through with Option+Tab leaves the glow alone. */
++const DWELL_MS = 1_500
++/** Coming back to the window refocuses its last pane; that is not a visit to it. */
++const WINDOW_FOCUS_GRACE_MS = 300
++const GOLD = '222 173 77'
++const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift'])
++
++type Glow = { pane: string; tab: string; turn: string | undefined; stop: () => void }
++
++const glows = new Map<string, Glow>()
++/** The last turn the user went to, so a second signal for it cannot light the pane again. */
++const seenTurns = new Map<string, string>()
++let dwellTimer: ReturnType<typeof setTimeout> | undefined
++let windowFocusedAt = Number.NEGATIVE_INFINITY
++let listening = false
++
++function readTurn(paneKey: string): { id: string | undefined; working: boolean } {
++  const row = useAppStore.getState().agentStatusByPaneKey.get(paneKey)
++  return {
++    // workingMode: the agent's turn ended while its background work keeps the row working.
++    id: row && `${row.stateStartedAt}/${row.workingMode ?? ''}`,
++    working: row?.state === 'working' && row.workingMode === undefined
++  }
++}
++
++/** Selectors, not elements: a pane that parks or remounts keeps its glow. */
++function selectorsFor(paneKey: string): Pick<Glow, 'pane' | 'tab'> | null {
++  const sessionId = chatPaneKeySessionId(paneKey)
++  if (sessionId !== null) {
++    const tab = Object.values(useAppStore.getState().unifiedTabsByWorktree)
++      .flat()
++      .find((candidate) => candidate.entityId === sessionId)
++    const id = tab && CSS.escape(tab.id)
++    return id
++      ? {
++          pane: `[data-structured-agent-session-overlay-tab-id="${id}"] .pane-card`,
++          tab: `[data-tab-id="${id}"]`
++        }
++      : null
++  }
++  const separator = paneKey.indexOf(':')
++  if (separator <= 0) {
++    return null
++  }
++  const tabId = CSS.escape(paneKey.slice(0, separator))
++  return {
++    pane: `[data-terminal-tab-id="${tabId}"] .pane[data-leaf-id="${CSS.escape(paneKey.slice(separator + 1))}"]`,
++    tab: `[data-tab-id="${tabId}"]`
++  }
++}
++
++function paint(): void {
++  let style = document.getElementById(STYLE_ID)
++  if (glows.size === 0) {
++    style?.remove()
++    return
++  }
++  if (!style) {
++    style = document.createElement('style')
++    style.id = STYLE_ID
++    document.head.append(style)
++  }
++  const all = [...glows.values()]
++  const fade = (side: string): string =>
++    `linear-gradient(to ${side}, rgb(${GOLD} / .42), rgb(${GOLD} / .16) 25%, rgb(${GOLD} / .05) 60%, transparent)`
++  style.textContent = `
++${all.map(({ pane }) => `${pane}::after`).join(',\n')} {
++  content: '';
++  position: absolute;
++  inset: 0;
++  z-index: 29;
++  pointer-events: none;
++  box-shadow: inset 0 0 0 2px rgb(${GOLD}), inset 0 0 30px rgb(${GOLD} / .55);
++  background:
++    ${fade('top')} bottom / 100% min(120px, 30%) no-repeat,
++    ${fade('bottom')} top / 100% min(120px, 30%) no-repeat,
++    ${fade('right')} left / min(120px, 30%) 100% no-repeat,
++    ${fade('left')} right / min(120px, 30%) 100% no-repeat;
++  animation:
++    orca-plus-glow-rise 1s cubic-bezier(.22, .8, .24, 1),
++    orca-plus-glow-breathe 2.6s ease-in-out infinite alternate;
++}
++${all.map(({ tab }) => tab).join(',\n')} {
++  background-image: linear-gradient(to top, rgb(${GOLD} / .5), rgb(${GOLD} / .14));
++  box-shadow: inset 0 0 0 1.5px rgb(${GOLD});
++}
++@keyframes orca-plus-glow-rise { from { clip-path: inset(100% 0 0 0) } to { clip-path: inset(0) } }
++@keyframes orca-plus-glow-breathe { from { opacity: 1 } to { opacity: .62 } }
++@media (prefers-reduced-motion: reduce) {
++  ${all.map(({ pane }) => `${pane}::after`).join(',\n  ')} { animation: none }
++}`
++}
++
++function putOut(paneKey: string): void {
++  const glow = glows.get(paneKey)
++  if (!glow) {
++    return
++  }
++  glow.stop()
++  glows.delete(paneKey)
++  if (glow.turn !== undefined) {
++    seenTurns.set(paneKey, glow.turn)
++  }
++  paint()
++}
++
++function glowingPaneAt(target: EventTarget | null): string | null {
++  if (target instanceof Element) {
++    for (const [paneKey, { pane }] of glows) {
++      if (target.closest(pane)) {
++        return paneKey
++      }
++    }
++  }
++  return null
++}
++
++function onUse(event: Event): void {
++  const paneKey = event.isTrusted ? glowingPaneAt(event.target) : null
++  if (paneKey !== null) {
++    putOut(paneKey)
++  }
++}
++
++function onFocusIn(event: FocusEvent): void {
++  clearTimeout(dwellTimer)
++  const paneKey = glowingPaneAt(event.target)
++  if (paneKey === null || performance.now() - windowFocusedAt < WINDOW_FOCUS_GRACE_MS) {
++    return
++  }
++  dwellTimer = setTimeout(() => {
++    if (document.hasFocus() && glowingPaneAt(document.activeElement) === paneKey) {
++      putOut(paneKey)
++    }
++  }, DWELL_MS)
++}
++
++function listen(): void {
++  if (listening) {
++    return
++  }
++  listening = true
++  window.addEventListener('pointerdown', onUse, { capture: true, passive: true })
++  // Shortcuts and bare modifiers (Option+Tab, Cmd+Tab) pass through a pane; typing uses it.
++  addAppKeyListener('keydown', (event) => {
++    if (!event.metaKey && !MODIFIER_KEYS.has(event.key)) {
++      onUse(event)
++    }
++  })
++  window.addEventListener('focus', () => {
++    windowFocusedAt = performance.now()
++  })
++  document.addEventListener('focusin', onFocusIn)
++}
++
++/** Call where the finish sound is requested, so the sound and the glow always name the same pane. */
++export function lightFinishedPane(paneKey: string | undefined): void {
++  if (paneKey === undefined || glows.has(paneKey)) {
++    return
++  }
++  const turn = readTurn(paneKey).id
++  const selectors = selectorsFor(paneKey)
++  if (!selectors || (turn !== undefined && seenTurns.get(paneKey) === turn)) {
++    return
++  }
++  const stop = useAppStore.getState().agentStatusByPaneKey.subscribe(paneKey, () => {
++    const next = readTurn(paneKey)
++    if (next.working && next.id !== turn) {
++      putOut(paneKey)
++    }
++  })
++  glows.set(paneKey, { ...selectors, turn, stop })
++  listen()
++  paint()
++}
