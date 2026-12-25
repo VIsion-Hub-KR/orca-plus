@@ -29,7 +29,7 @@ TICKET = ROOT / "candidate.json"
 RECEIPT = ROOT / "installed.json"
 LABEL = "com.visionhub.orca-widths-updater"
 REQ = 'anchor apple generic and identifier "com.stablyai.orca" and certificate leaf[subject.OU] = "6CX3WHS9HZ"'
-SUFFIX = "-local.zoom.24"
+SUFFIX = "-local.zoom.25"
 
 
 def need(ok, detail):
@@ -108,6 +108,20 @@ def signature(app, official=False):
     sp.run(args + [app], check=True, timeout=120)
 
 
+def fixed_signature(app):
+    # With a certificate in place, a build that fell back to an ad hoc signature must not be installed.
+    leaf = ROOT / "signing/leaf"
+    if not leaf.exists():
+        return
+    req = f'=identifier "com.visionhub.orca-widths" and certificate leaf = H"{leaf.read_text().strip()}"'
+    for part in [app, app / "Contents/Helpers/Orca Agents.app"]:
+        sp.run(
+            ["/usr/bin/codesign", "--verify", "--strict", "-R" + req, part],
+            check=True,
+            timeout=120,
+        )
+
+
 def stock(check=False):
     i = info(STOCK)
     need(i["CFBundleIdentifier"] == "com.stablyai.orca", "wrong official app")
@@ -155,6 +169,7 @@ def verify(app, ticket=None):
     )
     fp = hashlib.sha256(b).hexdigest()
     if v.endswith(SUFFIX):
+        fixed_signature(app)
         need(b"terminal:equalize-groups" in b, "missing native group shortcut")
         out = res / "app.asar.unpacked/out"
         need(window_has(out, b"orca-plus-finished-pane-glow"), "missing finished glow")

@@ -5,7 +5,7 @@ v=$1
 kit=$2
 root=$PWD
 export ORCA_BACKGROUND_LAUNCH=1 CSC_IDENTITY_AUTO_DISCOVERY=false GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.24" CI=1
+export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.25" CI=1
 unset NODE_OPTIONS GH_TOKEN GITHUB_TOKEN
 if [[ -d "$HOME/.rustup/toolchains/1.95.0-aarch64-apple-darwin" ]]; then export RUSTUP_TOOLCHAIN=1.95.0-aarch64-apple-darwin; fi
 step(){ echo "== $* $(date +%T)"; }
@@ -117,7 +117,7 @@ node_modules/.bin/electron-builder --config "$root/local-mac-builder.cjs" --mac 
 cd ..
 node include-template.cjs --install
 app="dist/mac-arm64/Orca+.app"
-codesign -f -s - --deep "$app"
+/bin/bash "$kit/sign.sh" "$app"
 codesign --verify --deep --strict "$app"
 test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Resources/Orca Computer Use.app/Contents/Info.plist")" = "$ORCA_COMPUTER_MACOS_BUNDLE_ID"
 grep -Fq 'ELECTRON="$CONTENTS/MacOS/Orca+"' "$app/Contents/Resources/bin/orca"
