@@ -322,10 +322,10 @@ index 00000000..2ab3d2e8
 +}
 diff --git a/src/renderer/src/attention/pane-question-jump.ts b/src/renderer/src/attention/pane-question-jump.ts
 new file mode 100644
-index 00000000..12539708
+index 00000000..f1bd9020
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-jump.ts
-@@ -0,0 +1,198 @@
+@@ -0,0 +1,228 @@
 +/** Orca+: a button on the line above an agent's input box that brings up the question the part being read answers.
 + *  Pressed again it goes one question further back. Claude Code and Codex scroll themselves, so it does what a hand would:
 + *  scroll up a little until they pin the question, then click that pin. Antigravity scrolls in the terminal itself. */
@@ -445,35 +445,49 @@ index 00000000..12539708
 +  }
 +}
 +
-+/** The row above the input box: a line across the pane or an empty row, so nothing is covered there. */
++/** The row above the input box: a line across the pane or an empty row, so nothing is covered there.
++ *  Where the terminal itself scrolls it is the box's place at the bottom, so the buttons stay put for a second press. */
 +export function findRowAboveInput(terminal: Terminal, { blocks }: Screen): number | null {
++  const buffer = terminal.buffer.active
++  const isAtBottom = buffer.viewportY === buffer.baseY
++  const textAt = (y: number): string =>
++    buffer.getLine(buffer.baseY + y)?.translateToString(true) ?? ''
 +  for (let y = terminal.rows - 1; y > 0; y -= 1) {
-+    const isQuestion = blocks.some(({ top, end }) => y >= top && y < end)
-+    if (!isQuestion && /^\s{0,4}[❯›>!]/.test(rowText(terminal, y))) {
-+      return /^\s*(─{8}.*)?$/.test(rowText(terminal, y - 1)) ? y - 1 : null
++    const isQuestion = isAtBottom && blocks.some(({ top, end }) => y >= top && y < end)
++    if (!isQuestion && /^\s{0,4}[❯›>!]/.test(textAt(y))) {
++      return /^\s*(─{8}.*)?$/.test(textAt(y - 1)) ? y - 1 : null
 +    }
 +  }
 +  return null
 +}
 +
-+const buttons = new WeakMap<Terminal, HTMLElement>()
++const HEIGHT = 22
++/** Clear of the icon Orca floats in the corner of its window. */
++const RIGHT = 72
++const NEXT = 72
 +
-+function createButton(terminal: Terminal): HTMLElement {
++type Buttons = { up: HTMLElement; down: HTMLElement }
++const buttons = new WeakMap<Terminal, Buttons>()
++
++function createButton(name: string, text: string, title: string, press: () => void): HTMLElement {
 +  const button = document.createElement('div')
-+  button.className = 'orca-plus-question-jump'
-+  button.textContent = '↑ 질문'
-+  button.title = '이 답변의 질문으로 이동 (한 번 더 누르면 그 앞 질문)'
++  button.className = `orca-plus-question-${name}`
++  button.textContent = text
++  button.title = title
 +  Object.assign(button.style, {
 +    position: 'absolute',
 +    zIndex: '6',
 +    boxSizing: 'border-box',
++    height: `${HEIGHT}px`,
 +    padding: '0 10px',
 +    borderRadius: '999px',
 +    border: '1px solid #4f8fd6',
 +    background: '#123a63',
 +    color: '#fff',
 +    fontFamily: `Pretendard, 'Pretendard Variable', 'Apple SD Gothic Neo', sans-serif`,
++    fontSize: '13px',
 +    fontWeight: '600',
++    lineHeight: `${HEIGHT - 2}px`,
 +    whiteSpace: 'nowrap',
 +    cursor: 'pointer',
 +    userSelect: 'none'
@@ -487,41 +501,57 @@ index 00000000..12539708
 +  }
 +  button.addEventListener('click', (event) => {
 +    event.stopPropagation()
-+    void jumpToQuestionAbove(terminal)
++    press()
 +  })
-+  buttons.set(terminal, button)
 +  return button
 +}
 +
-+/** Keeps one button through redraws, or a press that spans one would be lost. */
-+export function placeJumpButton(
-+  terminal: Terminal,
-+  screen: HTMLElement,
-+  seen: Screen | null
-+): void {
-+  const isNormal = terminal.buffer.active.type === 'normal'
-+  const above = seen?.composer ? findRowAboveInput(terminal, seen) : null
-+  const row = above ?? (isNormal && seen?.composer ? terminal.rows - 1 : null)
-+  if (row === null || (isNormal && findQuestionAbove(terminal) === null)) {
-+    buttons.get(terminal)?.remove()
-+    return
++function createButtons(terminal: Terminal): Buttons {
++  const made = {
++    up: createButton(
++      'jump',
++      '↑ 질문',
++      '이 답변의 질문으로 이동 (한 번 더 누르면 그 앞 질문)',
++      () => void jumpToQuestionAbove(terminal)
++    ),
++    down: createButton('bottom', '↓ 맨 아래', '맨 아래로 이동', () => terminal.scrollToBottom())
 +  }
-+  const button = buttons.get(terminal) ?? createButton(terminal)
-+  const cell = screen.clientHeight / terminal.rows
-+  const height = Math.max(22, cell)
-+  const top = Math.min((row + 0.5) * cell - height / 2, screen.clientHeight - height)
-+  const style = {
-+    right: `${(2 * screen.clientWidth) / terminal.cols}px`,
-+    top: `${top}px`,
-+    height: `${height}px`,
-+    lineHeight: `${height - 2}px`,
-+    fontSize: '13px'
-+  }
++  buttons.set(terminal, made)
++  return made
++}
++
++function place(button: HTMLElement, screen: HTMLElement, top: number, right: number): void {
++  const style = { top: `${top}px`, right: `${right}px` }
 +  if (button.style.top !== style.top || button.style.right !== style.right) {
 +    Object.assign(button.style, style)
 +  }
 +  if (button.parentElement !== screen) {
 +    screen.append(button)
++  }
++}
++
++/** Keeps the same buttons through redraws, or a press that spans one would be lost. */
++export function placeJumpButton(
++  terminal: Terminal,
++  screen: HTMLElement,
++  seen: Screen | null
++): void {
++  const row = seen?.composer ? findRowAboveInput(terminal, seen) : null
++  if (row === null) {
++    buttons.get(terminal)?.up.remove()
++    buttons.get(terminal)?.down.remove()
++    return
++  }
++  const { up, down } = buttons.get(terminal) ?? createButtons(terminal)
++  const cell = screen.clientHeight / terminal.rows
++  const top = Math.min((row + 0.5) * cell - HEIGHT / 2, screen.clientHeight - HEIGHT)
++  place(up, screen, top, RIGHT)
++  const buffer = terminal.buffer.active
++  // Claude Code and Codex show a way back down themselves.
++  if (buffer.type === 'normal' && buffer.viewportY < buffer.baseY) {
++    place(down, screen, top, RIGHT + NEXT)
++  } else {
++    down.remove()
 +  }
 +}
 diff --git a/src/renderer/src/attention/pane-question-screen.ts b/src/renderer/src/attention/pane-question-screen.ts

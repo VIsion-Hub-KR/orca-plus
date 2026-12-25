@@ -141,7 +141,11 @@ async function run(){
  await shot('question-button-agy')
  await press(claude);await expect(claude,'button shows the question',g=>g.rows[0]?.text.replace(/\n/g,' ')===whole2&&!g.bar.length)
  await press(claude);await expect(claude,'button again shows the one before',g=>g.rows[0]?.text==='첫 질문입니다\n\n둘째 문단입니다'&&!g.bar.length)
- await until(async()=>!(await button(claude)),'no button above the first question')
+ // The button stays where it was, so it can be pressed again without moving; another one leads back down.
+ {const at=await button(claude);assert(Math.abs(at.mid*cr-(cr-3.5))<.6,'button keeps its place '+JSON.stringify(at));await press(claude);await delay(300);assert.equal((await look(claude)).rows[0]?.text,'첫 질문입니다\n\n둘째 문단입니다','stays at the first question')
+  const down=()=>js(`const r=${leafOf(claude)}.querySelector('.orca-plus-question-bottom')?.getBoundingClientRect();return r?{x:r.left+r.width/2,y:r.top+r.height/2,right:r.right}:null`),d=await down();assert(d&&d.right<at.x-10,'button back down')
+  for(const type of ['mousePressed','mouseReleased'])await wc.debugger.sendCommand('Input.dispatchMouseEvent',{type,x:d.x,y:d.y,button:'left',clickCount:1})
+  await expect(claude,'back at the bottom',g=>g.bar[0]?.text===whole2);await until(async()=>!(await down()),'no way down at the bottom')}
  await scroll(1e6);await show(claude,'\r\n$ ls\r\n'.repeat(cr));await expect(claude,'nothing in a shell',g=>!g.rows.length&&!g.bar.length)
  await left(claude);status(claude,'claude','')
 
