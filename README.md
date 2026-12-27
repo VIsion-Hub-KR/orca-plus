@@ -6,7 +6,7 @@ owner: Vision Hub
 summary: "공식 Orca에 칸 정리, 상태 불빛, 질문 띠, 질문 이동을 더한 Windows·macOS용 앱입니다."
 tags: [Orca, Windows, macOS, Claude Code, Codex, Antigravity]
 created: "2026.12.25.(금) 오후 5:37"
-updated: "2026.12.26.(토) 오전 2:10"
+updated: "2026.12.27.(일) 오후 11:58"
 version: "zoom.30"
 ---
 
@@ -85,7 +85,7 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 | **옆 칸으로 넘어가기** | 누를 때마다 다음 칸, 마지막 다음은 첫 칸 | Alt+\` · Alt+Shift+\`<br>맥 Option+Tab · Option+Shift+Tab | zoom.8 | [#9](https://github.com/VIsion-Hub-KR/orca-plus/issues/9) | [#47](https://github.com/VIsion-Hub-KR/orca-plus/pull/47) |
 | **모든 터미널 확대·축소** | 가려진 탭과 다른 창까지 한 번에 같은 크기로 | Ctrl+Alt+= · − · 0<br>맥 ⌘⌥+ · − · 0 | zoom.6 | [#3](https://github.com/VIsion-Hub-KR/orca-plus/issues/3) [#4](https://github.com/VIsion-Hub-KR/orca-plus/issues/4) [#5](https://github.com/VIsion-Hub-KR/orca-plus/issues/5) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#41](https://github.com/VIsion-Hub-KR/orca-plus/pull/41) [#42](https://github.com/VIsion-Hub-KR/orca-plus/pull/42) [#43](https://github.com/VIsion-Hub-KR/orca-plus/pull/43) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
 | **금빛 = 작업 중** | AI가 답변을 만드는 칸과 탭을 금빛으로 | 자동. ESC로 멈추면 꺼지고 잠시 뒤 파란 불빛 | zoom.11 | [#16](https://github.com/VIsion-Hub-KR/orca-plus/issues/16) [#17](https://github.com/VIsion-Hub-KR/orca-plus/issues/17) [#22](https://github.com/VIsion-Hub-KR/orca-plus/issues/22) [#24](https://github.com/VIsion-Hub-KR/orca-plus/issues/24) [#85](https://github.com/VIsion-Hub-KR/orca-plus/issues/85) [#86](https://github.com/VIsion-Hub-KR/orca-plus/issues/86) | [#52](https://github.com/VIsion-Hub-KR/orca-plus/pull/52) [#53](https://github.com/VIsion-Hub-KR/orca-plus/pull/53) [#58](https://github.com/VIsion-Hub-KR/orca-plus/pull/58) [#60](https://github.com/VIsion-Hub-KR/orca-plus/pull/60) [#87](https://github.com/VIsion-Hub-KR/orca-plus/pull/87) [#88](https://github.com/VIsion-Hub-KR/orca-plus/pull/88) |
-| **파란 불빛 = 끝남** | 답변이 끝난 칸과 탭을 파란색으로. 뒤 작업이 남아 있어도 바로 켜짐 | 자동. 클릭하거나 입력하면 꺼짐 | zoom.9 | [#14](https://github.com/VIsion-Hub-KR/orca-plus/issues/14) [#85](https://github.com/VIsion-Hub-KR/orca-plus/issues/85) [#86](https://github.com/VIsion-Hub-KR/orca-plus/issues/86) [#92](https://github.com/VIsion-Hub-KR/orca-plus/issues/92) | [#51](https://github.com/VIsion-Hub-KR/orca-plus/pull/51) [#87](https://github.com/VIsion-Hub-KR/orca-plus/pull/87) [#88](https://github.com/VIsion-Hub-KR/orca-plus/pull/88) [#PRNUM](https://github.com/VIsion-Hub-KR/orca-plus/pull/PRNUM) |
+| **파란 불빛 = 끝남** | 답변이 끝난 칸과 탭을 파란색으로. 뒤 작업이 남아 있어도 바로 켜짐 | 자동. 클릭하거나 입력하면 꺼짐 | zoom.9 | [#14](https://github.com/VIsion-Hub-KR/orca-plus/issues/14) [#85](https://github.com/VIsion-Hub-KR/orca-plus/issues/85) [#86](https://github.com/VIsion-Hub-KR/orca-plus/issues/86) [#92](https://github.com/VIsion-Hub-KR/orca-plus/issues/92) | [#51](https://github.com/VIsion-Hub-KR/orca-plus/pull/51) [#87](https://github.com/VIsion-Hub-KR/orca-plus/pull/87) [#88](https://github.com/VIsion-Hub-KR/orca-plus/pull/88) [#99](https://github.com/VIsion-Hub-KR/orca-plus/pull/99) |
 | **내 질문을 위에 고정** | 맨 아래까지 내려도 마지막 질문을 자르지 않고 표시 | 자동 | zoom.12 | [#18](https://github.com/VIsion-Hub-KR/orca-plus/issues/18) [#19](https://github.com/VIsion-Hub-KR/orca-plus/issues/19) [#20](https://github.com/VIsion-Hub-KR/orca-plus/issues/20) [#21](https://github.com/VIsion-Hub-KR/orca-plus/issues/21) [#23](https://github.com/VIsion-Hub-KR/orca-plus/issues/23) [#27](https://github.com/VIsion-Hub-KR/orca-plus/issues/27) | [#54](https://github.com/VIsion-Hub-KR/orca-plus/pull/54) [#55](https://github.com/VIsion-Hub-KR/orca-plus/pull/55) [#56](https://github.com/VIsion-Hub-KR/orca-plus/pull/56) [#57](https://github.com/VIsion-Hub-KR/orca-plus/pull/57) [#59](https://github.com/VIsion-Hub-KR/orca-plus/pull/59) [#63](https://github.com/VIsion-Hub-KR/orca-plus/pull/63) |
 | **도구마다 다른 색** | Claude Code 주황, Codex 초록, 안티그래비티 파랑 | 자동 | zoom.24 | [#32](https://github.com/VIsion-Hub-KR/orca-plus/issues/32) | [#68](https://github.com/VIsion-Hub-KR/orca-plus/pull/68) |
 | **배율에 맞는 질문 글자** | 답변을 줄이거나 키우면 질문도 같은 비율로 | 자동 | zoom.21 | [#29](https://github.com/VIsion-Hub-KR/orca-plus/issues/29) | [#65](https://github.com/VIsion-Hub-KR/orca-plus/pull/65) |
@@ -260,8 +260,8 @@ bash ../orca-plus/kit/sign.sh setup
 | 2026-12-26 | 1.4.322 · zoom.28 | 작업 중은 금빛, 끝나면 파란빛으로 바꾸기 | 기능 | [#85](https://github.com/VIsion-Hub-KR/orca-plus/issues/85) | [#87](https://github.com/VIsion-Hub-KR/orca-plus/pull/87) |
 | 2026-12-26 | 1.4.322 · zoom.29 | 답변이 끝나면 뒤 작업이 남아 있어도 바로 파란빛 켜기 | 기능 | [#86](https://github.com/VIsion-Hub-KR/orca-plus/issues/86) | [#88](https://github.com/VIsion-Hub-KR/orca-plus/pull/88) |
 | 2026-12-26 | 1.4.322 · zoom.29 | 새 설치 파일 공개하고 받기 링크 바꾸기 | 문서 | [#89](https://github.com/VIsion-Hub-KR/orca-plus/issues/89) | [#90](https://github.com/VIsion-Hub-KR/orca-plus/pull/90) |
-| 2026-12-27 | 1.4.324 · zoom.30 | 공식 Orca 1.4.324에 맞춰 다시 만들기 | 호환성 | [#98](https://github.com/VIsion-Hub-KR/orca-plus/issues/98) | [#PRNUM](https://github.com/VIsion-Hub-KR/orca-plus/pull/PRNUM) |
-| 2026-12-27 | 1.4.324 · zoom.30 | ESC로 멈춘 칸의 불빛이 뒤 작업이 있을 때와 없을 때 다릅니다 | 버그 | [#92](https://github.com/VIsion-Hub-KR/orca-plus/issues/92) | [#PRNUM](https://github.com/VIsion-Hub-KR/orca-plus/pull/PRNUM) |
+| 2026-12-27 | 1.4.324 · zoom.30 | 공식 Orca 1.4.324에 맞춰 다시 만들기 | 호환성 | [#98](https://github.com/VIsion-Hub-KR/orca-plus/issues/98) | [#99](https://github.com/VIsion-Hub-KR/orca-plus/pull/99) |
+| 2026-12-27 | 1.4.324 · zoom.30 | ESC로 멈춘 칸의 불빛이 뒤 작업이 있을 때와 없을 때 다릅니다 | 버그 | [#92](https://github.com/VIsion-Hub-KR/orca-plus/issues/92) | [#99](https://github.com/VIsion-Hub-KR/orca-plus/pull/99) |
 
 zoom.27까지는 색이 반대였습니다. 위 기록의 색 이름은 그때의 색입니다.
 
