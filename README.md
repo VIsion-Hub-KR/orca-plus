@@ -6,8 +6,8 @@ owner: Vision Hub
 summary: "공식 Orca에 칸 정리, 상태 불빛, 질문 띠, 질문 이동을 더한 Windows·macOS용 앱입니다."
 tags: [Orca, Windows, macOS, Claude Code, Codex, Antigravity]
 created: "2026.12.25.(금) 오후 5:37"
-updated: "2026.12.26.(토) 오전 2:10"
-version: "zoom.29"
+updated: "2026.12.27.(일) 오후 11:58"
+version: "zoom.30"
 ---
 
 <callout>
@@ -85,7 +85,7 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 | **옆 칸으로 넘어가기** | 누를 때마다 다음 칸, 마지막 다음은 첫 칸 | Alt+\` · Alt+Shift+\`<br>맥 Option+Tab · Option+Shift+Tab | zoom.8 | [#9](https://github.com/VIsion-Hub-KR/orca-plus/issues/9) | [#47](https://github.com/VIsion-Hub-KR/orca-plus/pull/47) |
 | **모든 터미널 확대·축소** | 가려진 탭과 다른 창까지 한 번에 같은 크기로 | Ctrl+Alt+= · − · 0<br>맥 ⌘⌥+ · − · 0 | zoom.6 | [#3](https://github.com/VIsion-Hub-KR/orca-plus/issues/3) [#4](https://github.com/VIsion-Hub-KR/orca-plus/issues/4) [#5](https://github.com/VIsion-Hub-KR/orca-plus/issues/5) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#41](https://github.com/VIsion-Hub-KR/orca-plus/pull/41) [#42](https://github.com/VIsion-Hub-KR/orca-plus/pull/42) [#43](https://github.com/VIsion-Hub-KR/orca-plus/pull/43) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
 | **금빛 = 작업 중** | AI가 답변을 만드는 칸과 탭을 금빛으로 | 자동. ESC로 멈추면 꺼지고 잠시 뒤 파란 불빛 | zoom.11 | [#16](https://github.com/VIsion-Hub-KR/orca-plus/issues/16) [#17](https://github.com/VIsion-Hub-KR/orca-plus/issues/17) [#22](https://github.com/VIsion-Hub-KR/orca-plus/issues/22) [#24](https://github.com/VIsion-Hub-KR/orca-plus/issues/24) [#85](https://github.com/VIsion-Hub-KR/orca-plus/issues/85) [#86](https://github.com/VIsion-Hub-KR/orca-plus/issues/86) | [#52](https://github.com/VIsion-Hub-KR/orca-plus/pull/52) [#53](https://github.com/VIsion-Hub-KR/orca-plus/pull/53) [#58](https://github.com/VIsion-Hub-KR/orca-plus/pull/58) [#60](https://github.com/VIsion-Hub-KR/orca-plus/pull/60) [#87](https://github.com/VIsion-Hub-KR/orca-plus/pull/87) [#88](https://github.com/VIsion-Hub-KR/orca-plus/pull/88) |
-| **파란 불빛 = 끝남** | 답변이 끝난 칸과 탭을 파란색으로. 뒤 작업이 남아 있어도 바로 켜짐 | 자동. 클릭하거나 입력하면 꺼짐 | zoom.9 | [#14](https://github.com/VIsion-Hub-KR/orca-plus/issues/14) [#85](https://github.com/VIsion-Hub-KR/orca-plus/issues/85) [#86](https://github.com/VIsion-Hub-KR/orca-plus/issues/86) | [#51](https://github.com/VIsion-Hub-KR/orca-plus/pull/51) [#87](https://github.com/VIsion-Hub-KR/orca-plus/pull/87) [#88](https://github.com/VIsion-Hub-KR/orca-plus/pull/88) |
+| **파란 불빛 = 끝남** | 답변이 끝난 칸과 탭을 파란색으로. 뒤 작업이 남아 있어도 바로 켜짐 | 자동. 클릭하거나 입력하면 꺼짐 | zoom.9 | [#14](https://github.com/VIsion-Hub-KR/orca-plus/issues/14) [#85](https://github.com/VIsion-Hub-KR/orca-plus/issues/85) [#86](https://github.com/VIsion-Hub-KR/orca-plus/issues/86) [#92](https://github.com/VIsion-Hub-KR/orca-plus/issues/92) | [#51](https://github.com/VIsion-Hub-KR/orca-plus/pull/51) [#87](https://github.com/VIsion-Hub-KR/orca-plus/pull/87) [#88](https://github.com/VIsion-Hub-KR/orca-plus/pull/88) [#99](https://github.com/VIsion-Hub-KR/orca-plus/pull/99) |
 | **내 질문을 위에 고정** | 맨 아래까지 내려도 마지막 질문을 자르지 않고 표시 | 자동 | zoom.12 | [#18](https://github.com/VIsion-Hub-KR/orca-plus/issues/18) [#19](https://github.com/VIsion-Hub-KR/orca-plus/issues/19) [#20](https://github.com/VIsion-Hub-KR/orca-plus/issues/20) [#21](https://github.com/VIsion-Hub-KR/orca-plus/issues/21) [#23](https://github.com/VIsion-Hub-KR/orca-plus/issues/23) [#27](https://github.com/VIsion-Hub-KR/orca-plus/issues/27) | [#54](https://github.com/VIsion-Hub-KR/orca-plus/pull/54) [#55](https://github.com/VIsion-Hub-KR/orca-plus/pull/55) [#56](https://github.com/VIsion-Hub-KR/orca-plus/pull/56) [#57](https://github.com/VIsion-Hub-KR/orca-plus/pull/57) [#59](https://github.com/VIsion-Hub-KR/orca-plus/pull/59) [#63](https://github.com/VIsion-Hub-KR/orca-plus/pull/63) |
 | **도구마다 다른 색** | Claude Code 주황, Codex 초록, 안티그래비티 파랑 | 자동 | zoom.24 | [#32](https://github.com/VIsion-Hub-KR/orca-plus/issues/32) | [#68](https://github.com/VIsion-Hub-KR/orca-plus/pull/68) |
 | **배율에 맞는 질문 글자** | 답변을 줄이거나 키우면 질문도 같은 비율로 | 자동 | zoom.21 | [#29](https://github.com/VIsion-Hub-KR/orca-plus/issues/29) | [#65](https://github.com/VIsion-Hub-KR/orca-plus/pull/65) |
@@ -121,6 +121,7 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 | 질문 띠와 원 버튼 | 파랑 | 안티그래비티 |
 
 - 답변이 끝나면 바로 파란 불빛이 켜집니다. AI가 띄워 둔 명령, 하위 에이전트, 다른 칸에 나눠 준 일이 남아 있어도 같습니다.
+- ESC로 멈춰도 같습니다. 뒤 명령이 남아 있어도 금빛이 꺼지고 파란 불빛이 켜집니다. zoom.29에서는 이때 불빛이 꺼진 채로 있습니다.
 - 뒤 작업이 끝나 AI가 다시 일하면 금빛으로 돌아오고, 답변하면 다시 파란 불빛이 켜집니다.
 - 뒤 작업이 남았는지는 탭 이름 앞의 파형 표시로 알 수 있습니다. 공식 Orca에 있는 표시입니다. 다른 칸에서 도는 일은 그 칸의 금빛으로 보입니다.
 
@@ -159,7 +160,8 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 | `kit/own-updates.patch` | 공식 업데이트가 Orca+를 덮어쓰지 않게 함 |
 | `kit/pack-win.mjs` | Windows 설치 파일 만들기 |
 | `kit/plus-control.patch` | Orca+ 안의 화면 제어 |
-| `kit/*.cjs` | 자동 시험 6종과 앱 포장 설정 |
+| `kit/*.cjs` | 자동 시험 6종, 화면이 죽지 않는지 보는 점검, 앱 포장 설정 |
+| `kit/electron.sh` | 화면이 죽는 Electron 판을 피함 |
 | `kit/sign.sh` | 모든 판을 같은 인증서로 서명 |
 | `kit/build.sh` | 공식 소스를 받아 패치, 빌드, 시험, 포장 |
 | `updater.py` | 공식 버전 감지, 시험 결과 판정, 교체, 되돌리기 |
@@ -173,12 +175,12 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 
 > 만든 사람의 Mac(Apple Silicon)에서만 확인했습니다. 다른 Mac에서의 첫 설치는 시험하지 않았습니다.
 
-필요한 것은 공식 Orca 1.4.322, Xcode, Node.js, pnpm, Bun, Rust와 15GB 이상의 빈 공간입니다.
+필요한 것은 공식 Orca 1.4.324, Xcode, Node.js, pnpm, Bun, Rust와 15GB 이상의 빈 공간입니다.
 
 ```bash
 git clone https://github.com/VIsion-Hub-KR/orca-plus.git
 mkdir orca-plus-build && cd orca-plus-build
-bash ../orca-plus/kit/build.sh 1.4.322 "$(cd ../orca-plus/kit && pwd)"
+bash ../orca-plus/kit/build.sh 1.4.324 "$(cd ../orca-plus/kit && pwd)"
 ```
 
 빌드하기 전에 인증서를 한 번 만들어 두면, 다음 판을 만들어도 macOS가 같은 앱으로 봅니다. 만들지 않으면 임시 서명을 합니다.
@@ -203,7 +205,6 @@ bash ../orca-plus/kit/sign.sh setup
 - [#34](https://github.com/VIsion-Hub-KR/orca-plus/issues/34) 새 판으로 바꿀 때마다 폴더 접근과 키체인 허용을 다시 묻습니다. zoom.25부터 같은 인증서로 서명합니다. 그다음 판에서 다시 묻지 않는지 확인하고 닫습니다.
 - [#36](https://github.com/VIsion-Hub-KR/orca-plus/issues/36) 실제 안티그래비티와 Codex 칸에서 이동 단축키 눌러 보기. 버튼은 확인했습니다.
 - [#91](https://github.com/VIsion-Hub-KR/orca-plus/issues/91) Windows에서 덮어 설치하고 처음 켜면 '터미널 문제'가 뜰 수 있습니다. Orca+를 닫고 다시 열면 됩니다.
-- [#92](https://github.com/VIsion-Hub-KR/orca-plus/issues/92) 뒤 명령이 남은 채 ESC로 멈추면 파란 불빛이 켜지지 않습니다.
 - [#94](https://github.com/VIsion-Hub-KR/orca-plus/issues/94) Claude Code 칸의 너비나 글자 크기가 바뀌면 질문 띠에서 글자가 빠집니다. Windows에서 확인했습니다.
 - [#95](https://github.com/VIsion-Hub-KR/orca-plus/issues/95) 글자 크기를 되돌리면 Claude Code 칸이 옛 대화로 튈 수 있습니다
 
@@ -259,10 +260,12 @@ bash ../orca-plus/kit/sign.sh setup
 | 2026-12-26 | 1.4.322 · zoom.28 | 작업 중은 금빛, 끝나면 파란빛으로 바꾸기 | 기능 | [#85](https://github.com/VIsion-Hub-KR/orca-plus/issues/85) | [#87](https://github.com/VIsion-Hub-KR/orca-plus/pull/87) |
 | 2026-12-26 | 1.4.322 · zoom.29 | 답변이 끝나면 뒤 작업이 남아 있어도 바로 파란빛 켜기 | 기능 | [#86](https://github.com/VIsion-Hub-KR/orca-plus/issues/86) | [#88](https://github.com/VIsion-Hub-KR/orca-plus/pull/88) |
 | 2026-12-26 | 1.4.322 · zoom.29 | 새 설치 파일 공개하고 받기 링크 바꾸기 | 문서 | [#89](https://github.com/VIsion-Hub-KR/orca-plus/issues/89) | [#90](https://github.com/VIsion-Hub-KR/orca-plus/pull/90) |
+| 2026-12-27 | 1.4.324 · zoom.30 | 공식 Orca 1.4.324에 맞춰 다시 만들기 | 호환성 | [#98](https://github.com/VIsion-Hub-KR/orca-plus/issues/98) | [#99](https://github.com/VIsion-Hub-KR/orca-plus/pull/99) |
+| 2026-12-27 | 1.4.324 · zoom.30 | ESC로 멈춘 칸의 불빛이 뒤 작업이 있을 때와 없을 때 다릅니다 | 버그 | [#92](https://github.com/VIsion-Hub-KR/orca-plus/issues/92) | [#99](https://github.com/VIsion-Hub-KR/orca-plus/pull/99) |
 
 zoom.27까지는 색이 반대였습니다. 위 기록의 색 이름은 그때의 색입니다.
 
-zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. zoom.12 뒤에 설치한 판은 zoom.20, 23, 24입니다. zoom.26은 배포하지 않고 zoom.27에 합쳤습니다. zoom.28도 배포하지 않고 zoom.29에 합쳤습니다.
+zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. zoom.12 뒤에 설치한 판은 zoom.20, 23, 24입니다. zoom.26은 배포하지 않고 zoom.27에 합쳤습니다. zoom.28도 배포하지 않고 zoom.29에 합쳤습니다. zoom.30은 아직 설치 파일로 배포하지 않았습니다.
 
 ## 라이선스와 관계
 
@@ -270,6 +273,15 @@ zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. 
 - Orca+는 Vision Hub가 따로 만든 비공식 변경판입니다. Lovecast Inc., Anthropic, OpenAI, Google과 관계가 없습니다.
 
 ## 작업로그
+
+<toggle>
+
+**zoom.30 · 2026.12.27.(일) · 공식 1.4.324와 ESC 불빛**
+
+- 공식 Orca 1.4.324에 맞췄습니다. 화면이 죽는 Electron 판을 피합니다.
+- ESC로 멈춘 칸도 뒤 명령과 관계없이 파란 불빛이 켜집니다.
+- 받기 링크는 zoom.29 그대로입니다.
+</toggle>
 
 <toggle>
 

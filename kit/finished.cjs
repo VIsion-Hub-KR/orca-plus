@@ -173,12 +173,12 @@ async function run(){
  status(order[3],'done')
  await sameGold([],'gold ends')
  await until(async()=>(await glowing()).includes(order[3]),'blue returns')
- // Escape: the turn has no answer, so its pane goes dark, also with a shell left behind it.
+ // Escape: the gold ends and the user can type, so the pane turns blue, also with a shell left behind it.
  {const k=order[0],rest=()=>held(k,0,{...shell,mainAgent:{state:'done',stateStartedAt:Date.now()}})
   await click(k);await inside(k,'in the pane to stop');held(k,0,busy());await sameGold([k],'at work')
   press('a');await delay(700);await sameGold([k],'other keys keep gold')
   press('Escape');await delay(700);await sameGold([k],'still gold until the turn really stops')
-  rest();await sameGold([],'Escape during the turn');await delay(2500);assert(!(await glowing()).includes(k),'no blue for a stopped turn')
+  rest();await lit(k,'a stopped turn leaves the pane ready, also with a shell behind it');await sameGold([],'Escape during the turn')
   held(k,0,busy());await sameGold([k],'works again');press('Escape');await delay(5500)
   rest();await lit(k,'an Escape long before the end stopped nothing');await sameGold([],'answered')
   status(k,'done')}

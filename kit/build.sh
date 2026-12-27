@@ -7,9 +7,8 @@ root=$PWD
 export ORCA_BACKGROUND_LAUNCH=1 CSC_IDENTITY_AUTO_DISCOVERY=false GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 # Compiled tools would otherwise carry this account's folder names.
 export RUSTFLAGS="--remap-path-prefix=$HOME=/home --remap-path-prefix=$root=/build"
-export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.29" CI=1
+export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.30" CI=1
 unset NODE_OPTIONS GH_TOKEN GITHUB_TOKEN
-if [[ -d "$HOME/.rustup/toolchains/1.95.0-aarch64-apple-darwin" ]]; then export RUSTUP_TOOLCHAIN=1.95.0-aarch64-apple-darwin; fi
 step(){ echo "== $* $(date +%T)"; }
 # The official app supplies the remote-server parts, so its version has to match. Known before the long build.
 official="${ORCA_OFFICIAL_APP:-/Applications/Orca.app}"
@@ -24,7 +23,7 @@ echo "$ORCA_BUILD_COMMIT" > ../source.sha
 git remote remove origin
 git switch -qc feat/local-widths
 # The patches fit this version as they are; on another one git merges them against it.
-base=1.4.322 base_commit=c5ec58c36a9a914e56abd73b93273a5717efbe80
+base=1.4.324 base_commit=d785a30f152398afcc3be6f59f7c3c41b3a38d4c
 for name in layout-zoom plus-control finished-glow question-text windows-keys own-updates windows-id question-width question-scrollback; do
   step "$name"
   if git apply --check "$kit/$name.patch"; then
@@ -36,6 +35,16 @@ for name in layout-zoom plus-control finished-glow question-text windows-keys ow
   fi
 done
 git diff --cached --check
+step electron
+bash "$kit/electron.sh"
+# Orca names the Rust it needs; an older one stops at the packaging, after every test.
+if command -v rustup >/dev/null; then
+  RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"$/\1/p' native/rust-toolchain.toml)
+  test -n "$RUSTUP_TOOLCHAIN"
+  export RUSTUP_TOOLCHAIN
+  step "rust $RUSTUP_TOOLCHAIN"
+  rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+fi
 cp "$kit/PretendardVariable.woff2" src/renderer/src/assets/fonts/
 export ORCA_COMPUTER_MACOS_BUNDLE_ID=com.visionhub.orca-widths.computer-use
 swift test -j 3 --package-path native/computer-use-macos --filter 'OrcaPlusHostTests|AgentPeerSigningPolicyTests'
@@ -57,6 +66,7 @@ step native
 pnpm build:packages
 pnpm build:native
 pnpm ensure:electron-runtime
+node_modules/electron/dist/Electron.app/Contents/MacOS/Electron --use-mock-keychain "$root/electron-check.cjs"
 pnpm build:wsl-guest
 node config/scripts/cli-build/build-cli.mjs
 node config/scripts/cli-build/verify-cli-bin.mjs --fix-executable --fix-package-json

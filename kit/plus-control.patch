@@ -12,7 +12,7 @@ index 40cb3bea86572513587e78a8162ca32a623c27c9..6cb597777e68ccc6512506d492d0d216
  const universalTriples = ['arm64-apple-macosx', 'x86_64-apple-macosx']
  
 diff --git a/native/computer-use-macos/Sources/OrcaComputerUseMacOS/main.swift b/native/computer-use-macos/Sources/OrcaComputerUseMacOS/main.swift
-index 55469ecd50192b48a9243e59584a55e25ef41a4d..58647268f4fc459b10f33ca5d7653a08689dde42 100644
+index e6a4106e69ed44e842cfb6d6e042a6025592b1cb..3829fd1a58a7bab93015b0613f31a296cbd4cc28 100644
 --- a/native/computer-use-macos/Sources/OrcaComputerUseMacOS/main.swift
 +++ b/native/computer-use-macos/Sources/OrcaComputerUseMacOS/main.swift
 @@ -5675,6 +5675,18 @@ private func isAuthorizedAgentPeer(fd: Int32) -> Bool {
