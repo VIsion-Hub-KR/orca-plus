@@ -1,5 +1,5 @@
 diff --git a/src/renderer/src/attention/pane-question-antigravity.ts b/src/renderer/src/attention/pane-question-antigravity.ts
-index 8c8be5fff..3490bb27a 100644
+index 8c8be5fff2913a89a9ae109ffcfabd3940f2554d..3490bb27ab0ef528285614ae9a801e04e9aa1b52 100644
 --- a/src/renderer/src/attention/pane-question-antigravity.ts
 +++ b/src/renderer/src/attention/pane-question-antigravity.ts
 @@ -5,13 +5,11 @@ import type { IBuffer, IBufferCell, IBufferLine, Terminal } from '@xterm/xterm'
@@ -74,7 +74,7 @@ index 8c8be5fff..3490bb27a 100644
 +  return { blocks, composer }
  }
 diff --git a/src/renderer/src/attention/pane-question-jump.ts b/src/renderer/src/attention/pane-question-jump.ts
-index f549c54c0..5b937bee7 100644
+index f549c54c0631c745809e7997d88ff2da3e50edf9..5b937bee7315afc6f9b251f9f909ae601402e51a 100644
 --- a/src/renderer/src/attention/pane-question-jump.ts
 +++ b/src/renderer/src/attention/pane-question-jump.ts
 @@ -1,9 +1,10 @@
@@ -91,7 +91,7 @@ index f549c54c0..5b937bee7 100644
  /** Rows the band of a question takes. */
  export type RowsOf = (text: string) => number
 diff --git a/src/renderer/src/attention/pane-question-screen.ts b/src/renderer/src/attention/pane-question-screen.ts
-index a1c059267..43d79ef35 100644
+index a1c0592676a5ae915cd4f0d251f550096299116b..43d79ef357009b26285d5b6be08884003fc9960b 100644
 --- a/src/renderer/src/attention/pane-question-screen.ts
 +++ b/src/renderer/src/attention/pane-question-screen.ts
 @@ -25,6 +25,14 @@ export type Screen = {
@@ -140,7 +140,7 @@ index a1c059267..43d79ef35 100644
      let top = y
 diff --git a/src/renderer/src/attention/pane-question-scrollback.ts b/src/renderer/src/attention/pane-question-scrollback.ts
 new file mode 100644
-index 000000000..4d0fc7b5a
+index 0000000000000000000000000000000000000000..4d0fc7b5aa73d7926906bd3aeaf7af02695c835b
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-question-scrollback.ts
 @@ -0,0 +1,84 @@
@@ -229,7 +229,7 @@ index 000000000..4d0fc7b5a
 +  return { blocks, composer, last: last?.whole }
 +}
 diff --git a/src/renderer/src/attention/pane-question-text.ts b/src/renderer/src/attention/pane-question-text.ts
-index e2467257f..3bdeab8c8 100644
+index e2467257fef8e0bf2be18202e0c333555502235c..3bdeab8c8da68f795c5ede325eab7c070492376e 100644
 --- a/src/renderer/src/attention/pane-question-text.ts
 +++ b/src/renderer/src/attention/pane-question-text.ts
 @@ -1,14 +1,13 @@

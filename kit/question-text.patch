@@ -47,10 +47,10 @@ index 321382ee994f45d839c282bce45c5503ca94023e..17ec31732c0f4a22051b4f4db5d74314
        contents.off('did-finish-load', onRendererLoaded)
      }
 diff --git a/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts b/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
-index 94f4dbb2b331928e6c09a2e6c643a0c6866c44ce..c369f0b8fb41a34f6c802a2d86c79d5aab706053 100644
+index a607a5351cbee467dff50c0bc04499ccf229ae8e..6230e99ff7cf35b9b2acefdb5df3e80d916570aa 100644
 --- a/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
 +++ b/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
-@@ -105,6 +105,13 @@ export const uiClipboardAndWindowControlsApi = {
+@@ -114,6 +114,13 @@ export const uiClipboardAndWindowControlsApi = {
      subscribeToIpc('terminal:cycle-panes', (_event: Electron.IpcRendererEvent, step: 1 | -1) =>
        callback(step)
      ),
@@ -65,10 +65,10 @@ index 94f4dbb2b331928e6c09a2e6c643a0c6866c44ce..c369f0b8fb41a34f6c802a2d86c79d5a
      subscribeToIpc('terminal:zoom-all', (_event: Electron.IpcRendererEvent, size: number | null) =>
        callback(size)
 diff --git a/src/preload/api/window-ui/ui-command-event-api.ts b/src/preload/api/window-ui/ui-command-event-api.ts
-index 6437b10336a1a825833c8bfffc8c9c06a245b09c..4c95051b5a0d61bc860f3546388db10b819973d7 100644
+index fe5b91357f802692b0773cbc73130d89a5a7a512..0fb157c2adb6d4558ec55a3a2c7249fdc792e3f0 100644
 --- a/src/preload/api/window-ui/ui-command-event-api.ts
 +++ b/src/preload/api/window-ui/ui-command-event-api.ts
-@@ -307,6 +307,8 @@ export type UiCommandEventApi = {
+@@ -315,6 +315,8 @@ export type UiCommandEventApi = {
    respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
    onEqualizeGroups?: (callback: (axis: 'horizontal' | 'vertical') => void) => () => void
    onCyclePanes?: (callback: (step: 1 | -1) => void) => () => void
@@ -78,7 +78,7 @@ index 6437b10336a1a825833c8bfffc8c9c06a245b09c..4c95051b5a0d61bc860f3546388db10b
    onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
    onSystemResumed: (callback: () => void) => () => void
 diff --git a/src/renderer/src/assets/main.css b/src/renderer/src/assets/main.css
-index 37f38968559ad4d5904b053c4deaa81effb342c6..8496f8c0e865f884ad2c331e1055af12225cd101 100644
+index 71b0a292deb27e149d4d9a425bec6b55da483f7d..ccd293ebddbe0bfdc3412176524114ee86f14eb9 100644
 --- a/src/renderer/src/assets/main.css
 +++ b/src/renderer/src/assets/main.css
 @@ -14,6 +14,15 @@
@@ -1407,7 +1407,7 @@ index 0000000000000000000000000000000000000000..e2467257fef8e0bf2be18202e0c33355
 +  }, SCAN_MS)
 +}
 diff --git a/src/renderer/src/main.tsx b/src/renderer/src/main.tsx
-index b4b07f6f20fdd3928f1c39537a408b0cf62c8400..1ea710c6705f27b5b91c7252caee3c966afcfe0a 100644
+index 9a3485fb8f8e4a1b352aff6c66ba5bc377c6cbeb..1c5a42dffacfa9111d17f8da185a45d731f79a1e 100644
 --- a/src/renderer/src/main.tsx
 +++ b/src/renderer/src/main.tsx
 @@ -19,6 +19,7 @@ import { installRelayedWslHostStatuses } from './runtime/hosts/relayed-wsl-hosts

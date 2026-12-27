@@ -1,5 +1,5 @@
 diff --git a/src/main/startup/main-window/main-process-i18n-menu.ts b/src/main/startup/main-window/main-process-i18n-menu.ts
-index 45ea550d6dae58d33ed1cf92e351516fe6f6ceb9..0802c711eb06421b1b7dd7d1746d6673b846e73e 100644
+index 60bae2c15a4e1e7b65d72b983c8fc6b07a5da205..2781de0d76c68e811dccb7c57a8306c84df04757 100644
 --- a/src/main/startup/main-window/main-process-i18n-menu.ts
 +++ b/src/main/startup/main-window/main-process-i18n-menu.ts
 @@ -111,13 +111,15 @@ export async function initializeMainProcessI18nAndMenu(): Promise<void> {

@@ -22,9 +22,10 @@ index 8f94232afc98164deb1399995a0b38356a368504..9815ffb09edc6a8980062783f7c5e44b
      .then((result) => {
 diff --git a/src/renderer/src/attention/finished-pane-glow.ts b/src/renderer/src/attention/finished-pane-glow.ts
 new file mode 100644
+index 0000000000000000000000000000000000000000..709264e0d86aec0299aba2ff4d8e1ae55dc9752c
 --- /dev/null
 +++ b/src/renderer/src/attention/finished-pane-glow.ts
-@@ -0,0 +1,415 @@
+@@ -0,0 +1,419 @@
 +/** Orca+: a pane whose agent finished (or asks for input) glows blue until the user goes to that pane.
 + *  Unread markers cannot do this: they clear for every pane on screen, so a split never shows which one rang.
 + *  The look follows the ELDO window glow (eldo-custom/mods/glow/eldo-glow.swift).
@@ -308,6 +309,10 @@ new file mode 100644
 +  const answered: string[] = []
 +  for (const [paneKey, row] of useAppStore.getState().agentStatusByPaneKey) {
 +    if (isStoppedByEscape(paneKey, row, now)) {
++      // Orca holds the finish signal while the turn left something behind.
++      if (row.state === 'working') {
++        answered.push(paneKey)
++      }
 +      continue
 +    }
 +    const works = isRunning(row)
@@ -442,11 +447,12 @@ new file mode 100644
 +}
 diff --git a/src/renderer/src/attention/pane-escape-stop.ts b/src/renderer/src/attention/pane-escape-stop.ts
 new file mode 100644
+index 0000000000000000000000000000000000000000..7747e005d5cb76ff5a64ed9ca9ebddb7de424e3a
 --- /dev/null
 +++ b/src/renderer/src/attention/pane-escape-stop.ts
 @@ -0,0 +1,29 @@
-+/** Orca+: a turn the user ends with Escape has no answer to announce, so its pane goes dark at once,
-+ *  whatever shells it left behind, until the agent works again. */
++/** Orca+: a turn the user ends with Escape loses its gold at once, whatever shells it left behind,
++ *  and stays without it until the agent works again. The pane is ready for typing, so it glows blue. */
 +import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
 +
 +/** Escape also closes menus; it stopped the turn only if the agent comes to rest this soon after. */
@@ -475,7 +481,7 @@ new file mode 100644
 +  return stopped.get(paneKey) === agent.stateStartedAt
 +}
 diff --git a/src/renderer/src/main.tsx b/src/renderer/src/main.tsx
-index 4825639b988cbcccd3726020bd0b45bc71170050..b4b07f6f20fdd3928f1c39537a408b0cf62c8400 100644
+index 4b6d84e44c7bd673fb225d0414efa9ad7bffe8fe..9a3485fb8f8e4a1b352aff6c66ba5bc377c6cbeb 100644
 --- a/src/renderer/src/main.tsx
 +++ b/src/renderer/src/main.tsx
 @@ -18,6 +18,7 @@ import { installFocusedHostGestureWake } from './runtime/rpc/calls/focused-host-

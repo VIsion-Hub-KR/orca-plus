@@ -1,110 +1,135 @@
-diff --git a/src/main/updater/lifecycle/updater-download-install.ts b/src/main/updater/lifecycle/updater-download-install.ts
-index e3817525998eb388a38f1923efcba6e7cd546c79..8c6ff3c92dc0fea057efb679ce7016018291761d 100644
---- a/src/main/updater/lifecycle/updater-download-install.ts
-+++ b/src/main/updater/lifecycle/updater-download-install.ts
-@@ -1,4 +1,3 @@
--import { app } from 'electron'
- import {
-   beginMacUpdateDownload,
-   deferMacQuitUntilInstallerReady,
-@@ -21,6 +20,7 @@ import { UpdaterInstallAdmission } from './updater-install-admission'
- import { prepareElectronUpdaterProxySession } from './electron-updater-proxy-session'
- import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
- import type { UpdateInstallTrigger } from './updater-state'
+diff --git a/src/main/updater/checks/chosen-build-checks.ts b/src/main/updater/checks/chosen-build-checks.ts
+index 922f897a562c1abc5dab81588fabf686e807797d..98c2c99ec70da62d31c5086cf37252911e77bb38 100644
+--- a/src/main/updater/checks/chosen-build-checks.ts
++++ b/src/main/updater/checks/chosen-build-checks.ts
+@@ -28,6 +28,7 @@ import { getPlatformManifestName, requestReleaseHead } from '../releases/updater
+ import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
+ import type { UpdateCheckResults } from './update-check-results'
+ import type { UpdateCheckRun } from './update-check-run'
 +import { followsOfficialUpdates } from '../orca-plus-build'
  
- export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
-   private macStagingTimer: ReturnType<typeof setTimeout> | null = null
-@@ -178,7 +178,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
- 
-   private canDownloadAutomatically(version: string): boolean {
-     return (
--      app.isPackaged &&
-+      followsOfficialUpdates() &&
-       this.isAutomaticDownloadAndInstallEnabled() &&
-       this.implicitInstallOnQuit &&
-       this.automaticDownloadOfferVersion === version &&
-diff --git a/src/main/updater/lifecycle/updater-menu-checks.ts b/src/main/updater/lifecycle/updater-menu-checks.ts
-index 8f77546e78dfd32e605db8a92081997c055e7e09..42d7cc56df5987d7b4594230ff46c6e6a70fcff4 100644
---- a/src/main/updater/lifecycle/updater-menu-checks.ts
-+++ b/src/main/updater/lifecycle/updater-menu-checks.ts
-@@ -11,6 +11,7 @@ import { UpdaterCodedError } from './updater-coded-error'
- import { UpdaterScheduling } from './updater-scheduling'
- import { isPendingTeamRestart, ReleaseFeedPreflightError } from './updater-state'
- import type { UpdateCheckVariant } from './updater-types'
+ function profileStateRollbackError(targetVersion: string): UpdaterCodedError | null {
+   return predatesSqliteProfileStorage(app.getVersion(), targetVersion)
+@@ -116,7 +117,7 @@ export class ChosenBuildChecks {
+   /** Pin any published channel/tag, including deliberate downgrades that keep the daemon protocol. */
+   async checkPinnedBuild(channel: ReleaseChannel, tag: string): Promise<void> {
+     const { feed, available, check, status, results, nudges } = this.updater
+-    if (!app.isPackaged) {
++    if (!followsOfficialUpdates()) {
+       status.send({ state: 'not-available', userInitiated: true })
+       return
+     }
+diff --git a/src/main/updater/checks/update-check-monitors.ts b/src/main/updater/checks/update-check-monitors.ts
+index ff85a6ce8ae7fef008098a25f431a3746a5c5bb1..4498b70e25e43217962c85d0648a92ac3b4647ee 100644
+--- a/src/main/updater/checks/update-check-monitors.ts
++++ b/src/main/updater/checks/update-check-monitors.ts
+@@ -15,6 +15,7 @@ import type { UpdateCheckResults } from './update-check-results'
+ import type { UpdateCheckRun } from './update-check-run'
+ import type { UpdateCheckSchedule } from './update-check-schedule'
+ import type { UpdateChecks } from './update-checks'
 +import { followsOfficialUpdates } from '../orca-plus-build'
  
- export abstract class UpdaterMenuChecks extends UpdaterScheduling {
-   protected checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
-@@ -24,7 +25,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
+ /** What makes Orca check by itself: the daily timer, wake and focus, nudges and policy changes. */
+ export class UpdateCheckMonitors {
+@@ -37,7 +38,7 @@ export class UpdateCheckMonitors {
+ 
+   private async checkForNudge(): Promise<void> {
+     const { settings, status, checks, nudges } = this.updater
+-    if (!app.isPackaged) {
++    if (!followsOfficialUpdates()) {
+       return
+     }
+     if (this.nudgeCheckInFlight) {
+diff --git a/src/main/updater/checks/update-checks.ts b/src/main/updater/checks/update-checks.ts
+index cb39fad940fb252e435d79ec0bea4ddf3a451ecf..77b1158ab573e71d50d0709d8d51f13664005a0d 100644
+--- a/src/main/updater/checks/update-checks.ts
++++ b/src/main/updater/checks/update-checks.ts
+@@ -18,6 +18,7 @@ import type { UpdateCheckFailures } from './update-check-failures'
+ import type { UpdateCheckResults } from './update-check-results'
+ import type { UpdateCheckRun } from './update-check-run'
+ import type { UpdateCheckSchedule } from './update-check-schedule'
++import { followsOfficialUpdates } from '../orca-plus-build'
+ 
+ function optionsForVariant(variant: UpdateCheckVariant): UpdateCheckOptions {
+   switch (variant) {
+@@ -89,7 +90,7 @@ export class UpdateChecks {
+     if (!feed.isRoutine && !teamRules.hold(status.pendingInstallVersion(), false)) {
+       return false
+     }
+-    if (!app.isPackaged) {
++    if (!followsOfficialUpdates()) {
+       status.send({ state: 'not-available' })
+       return false
+     }
+@@ -164,7 +165,7 @@ export class UpdateChecks {
      ) {
        return
      }
 -    if (!app.isPackaged) {
 +    if (!followsOfficialUpdates()) {
-       this.sendStatus({ state: 'not-available', userInitiated: true })
+       status.send({ state: 'not-available', userInitiated: true })
        return
      }
-diff --git a/src/main/updater/lifecycle/updater-remote-status.ts b/src/main/updater/lifecycle/updater-remote-status.ts
-index ffbfefc4fbc616385ee8002c045fa1aa5403e211..7ed870e2c6eb9c63b7e5662e8a5097ff7b920653 100644
---- a/src/main/updater/lifecycle/updater-remote-status.ts
-+++ b/src/main/updater/lifecycle/updater-remote-status.ts
-@@ -17,6 +17,7 @@ import {
- } from '../linux-package/linux-update-package-type'
- import { UpdaterNudge } from '../nudges/updater-nudge'
- import type { UpdateInstallMode, UpdateInstallTrigger } from './updater-state'
+diff --git a/src/main/updater/lifecycle/remote-server-updates.ts b/src/main/updater/lifecycle/remote-server-updates.ts
+index 407b8ab84b60fd858a7230e05816868d90b4d1b1..58b9d3fd17ebe0d95df52f287f44adceb3137e1b 100644
+--- a/src/main/updater/lifecycle/remote-server-updates.ts
++++ b/src/main/updater/lifecycle/remote-server-updates.ts
+@@ -19,6 +19,7 @@ import type { TeamUpdateRules } from './team-update-rules'
+ import type { UpdateDownloads } from './update-downloads'
+ import type { UpdateStatusPublisher } from './update-status-publisher'
+ import type { UpdaterSettings } from './updater-settings'
 +import { followsOfficialUpdates } from '../orca-plus-build'
  
- export abstract class UpdaterRemoteStatus extends UpdaterNudge {
-   protected getUpdateStatus(): UpdateStatus {
-@@ -36,7 +37,7 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
-   }
+ /** Lets a paired client check, download and install this server's update. */
+ export class RemoteServerUpdates {
+@@ -39,7 +40,7 @@ export class RemoteServerUpdates {
  
-   protected getRemoteServerUpdateSupport(): RemoteServerUpdateSupport {
+   support(): RemoteServerUpdateSupport {
+     const { settings, installs, isUpdaterReady } = this.updater
 -    if (!app.isPackaged) {
 +    if (!followsOfficialUpdates()) {
        return {
-         installMode: this.updateInstallMode,
+         installMode: settings.installMode,
          automatic: false,
-diff --git a/src/main/updater/lifecycle/updater-scheduling.ts b/src/main/updater/lifecycle/updater-scheduling.ts
-index 9c43e336f3f9232fe6da1fdd299afcb2f227efa3..4b3ccb8da408c3aa4a0b32b2dfb28f720a88ebe5 100644
---- a/src/main/updater/lifecycle/updater-scheduling.ts
-+++ b/src/main/updater/lifecycle/updater-scheduling.ts
+diff --git a/src/main/updater/lifecycle/update-downloads.ts b/src/main/updater/lifecycle/update-downloads.ts
+index 1147dbea9c24ad2a89e0bb22029d4e968fc94f4c..40cabd2328f7d127fa4a357b07c115d993a6a3c6 100644
+--- a/src/main/updater/lifecycle/update-downloads.ts
++++ b/src/main/updater/lifecycle/update-downloads.ts
 @@ -1,4 +1,3 @@
 -import { app } from 'electron'
- import { isMacInstallRequested } from '../mac-install/updater-mac-install'
- import { withUpdaterSpan } from '../../observability/instrumentation'
- import {
-@@ -10,6 +9,7 @@ import {
- } from './updater-state'
- import { UpdaterCheckFailure } from './updater-check-failure'
- import { getDelayedUpdateWakeDelayMs } from '../releases/updater-release-delay'
+ import { prestageBunAotRuntimeForUpdate } from '../../bun-runtime/bun-aot-runtime-lifecycle'
+ import { errorMessage } from '../../../shared/errors/error-message'
+ import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+@@ -22,6 +21,7 @@ import type { TeamUpdateRules } from './team-update-rules'
+ import type { UpdateStatusPublisher } from './update-status-publisher'
+ import type { UpdaterSettings } from './updater-settings'
+ import { AUTO_UPDATE_RETRY_INTERVAL_MS } from './updater-state'
 +import { followsOfficialUpdates } from '../orca-plus-build'
  
- export abstract class UpdaterScheduling extends UpdaterCheckFailure {
-   protected getAutomaticRetryInterval(): number {
-@@ -82,7 +82,7 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
-     ) {
-       return false
-     }
--    if (!app.isPackaged) {
-+    if (!followsOfficialUpdates()) {
-       this.sendStatus({ state: 'not-available' })
-       return false
-     }
+ /** Offers a found update, downloads it, and passes a finished download on to be installed. */
+ export class UpdateDownloads {
+@@ -130,7 +130,7 @@ export class UpdateDownloads {
+   private canDownloadAutomatically(version: string): boolean {
+     const { settings, feed, available, quitTimeInstall } = this.updater
+     return (
+-      app.isPackaged &&
++      followsOfficialUpdates() &&
+       settings.isAutomaticDownloadAndInstallEnabled() &&
+       quitTimeInstall.isSupported &&
+       available.isAutomaticOffer(version) &&
 diff --git a/src/main/updater/lifecycle/updater-setup.ts b/src/main/updater/lifecycle/updater-setup.ts
-index fb17865239332bbfb0cd1be6d7f399174f2a295a..2e1dcc369ec0f21cac60df80ddde17f457d2ad78 100644
+index 0ce34068e1fac4525ed3743e74b98a300c3e1273..b3530b8efcd958ff0ee90de0b914378320a49997 100644
 --- a/src/main/updater/lifecycle/updater-setup.ts
 +++ b/src/main/updater/lifecycle/updater-setup.ts
-@@ -40,6 +40,7 @@ import type {
+@@ -43,6 +43,7 @@ import type {
    UpdateInstallTrigger
  } from './updater-state'
- import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
+ import { resolveWindowsUpdateInstallDirectory } from './windows-update-install-directory'
 +import { followsOfficialUpdates } from '../orca-plus-build'
  
- export type UpdaterSetupOptions = {
-   getMainWindow?: () => BrowserWindow | null
-@@ -197,7 +198,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
+ export type UpdaterSetupOptions = UpdateNudgeStore &
+   UpdaterSettingsSource & {
+@@ -220,7 +221,7 @@ export class UpdaterSetup {
        })
      }
  
@@ -113,23 +138,6 @@ index fb17865239332bbfb0cd1be6d7f399174f2a295a..2e1dcc369ec0f21cac60df80ddde17f4
        return
      }
  
-diff --git a/src/main/updater/nudges/updater-nudge.ts b/src/main/updater/nudges/updater-nudge.ts
-index 6e8a2a28f3c99ae82dbd8e7e9d5766a2fbec5809..a4613da5fd605bb2e4be1583794be8c179f7703c 100644
---- a/src/main/updater/nudges/updater-nudge.ts
-+++ b/src/main/updater/nudges/updater-nudge.ts
-@@ -8,10 +8,11 @@ import {
- } from '../lifecycle/updater-state'
- import { isTeamUpdatesDisabled, type TeamUpdatePolicy } from '../releases/updater-release-policy'
- import { UpdaterBuildSelection } from '../releases/updater-build-selection'
-+import { followsOfficialUpdates } from '../orca-plus-build'
- 
- export abstract class UpdaterNudge extends UpdaterBuildSelection {
-   protected async checkForUpdateNudge(): Promise<void> {
--    if (!app.isPackaged) {
-+    if (!followsOfficialUpdates()) {
-       return
-     }
-     if (this.nudgeCheckInFlight) {
 diff --git a/src/main/updater/orca-plus-build.ts b/src/main/updater/orca-plus-build.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..2ed8dde50f804494270523d154d095220de84290
@@ -142,24 +150,3 @@ index 0000000000000000000000000000000000000000..2ed8dde50f804494270523d154d09522
 +export function followsOfficialUpdates(): boolean {
 +  return app.isPackaged && !app.getVersion().includes('-local.')
 +}
-diff --git a/src/main/updater/releases/updater-build-selection.ts b/src/main/updater/releases/updater-build-selection.ts
-index 8f9044509ca55be150e6e94e33caf92fc34a967a..4a09d253824dc4d7d0606e83f00ea1b45703c039 100644
---- a/src/main/updater/releases/updater-build-selection.ts
-+++ b/src/main/updater/releases/updater-build-selection.ts
-@@ -20,6 +20,7 @@ import { updaterCodedMessage } from '../../../shared/updater/updater-failure-cop
- import { UpdaterCodedError, updaterErrorMessage } from '../lifecycle/updater-coded-error'
- import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
- import { getPlatformManifestName, requestReleaseHead } from './updater-release-readiness'
-+import { followsOfficialUpdates } from '../orca-plus-build'
- 
- function profileStateRollbackError(targetVersion: string): UpdaterCodedError | null {
-   return predatesSqliteProfileStorage(app.getVersion(), targetVersion)
-@@ -99,7 +100,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
- 
-   /** Pin any published channel/tag, including deliberate downgrades that keep the daemon protocol. */
-   protected async checkForPinnedBuild(channel: ReleaseChannel, tag: string): Promise<void> {
--    if (!app.isPackaged) {
-+    if (!followsOfficialUpdates()) {
-       this.sendStatus({ state: 'not-available', userInitiated: true })
-       return
-     }
