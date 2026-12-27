@@ -262,8 +262,8 @@ bash ../orca-plus/kit/sign.sh setup
 | 2026-12-26 | 1.4.322 · zoom.29 | 새 설치 파일 공개하고 받기 링크 바꾸기 | 문서 | [#89](https://github.com/VIsion-Hub-KR/orca-plus/issues/89) | [#90](https://github.com/VIsion-Hub-KR/orca-plus/pull/90) |
 | 2026-12-27 | 1.4.324 · zoom.30 | 공식 Orca 1.4.324에 맞춰 다시 만들기 | 호환성 | [#98](https://github.com/VIsion-Hub-KR/orca-plus/issues/98) | [#99](https://github.com/VIsion-Hub-KR/orca-plus/pull/99) |
 | 2026-12-27 | 1.4.324 · zoom.30 | ESC로 멈춘 칸의 불빛이 뒤 작업이 있을 때와 없을 때 다릅니다 | 버그 | [#92](https://github.com/VIsion-Hub-KR/orca-plus/issues/92) | [#99](https://github.com/VIsion-Hub-KR/orca-plus/pull/99) |
-| 2026-12-28 | 1.4.324 · zoom.30 | Windows 설치 파일도 화면이 죽지 않는 Electron으로 묶기 | 호환성 | [#100](https://github.com/VIsion-Hub-KR/orca-plus/issues/100) | [#PRNUM](https://github.com/VIsion-Hub-KR/orca-plus/pull/PRNUM) |
-| 2026-12-28 | 1.4.324 · zoom.30 | Windows에 설치하면 ARM용 파일 7개가 빠집니다 | 버그 | [#101](https://github.com/VIsion-Hub-KR/orca-plus/issues/101) | [#PRNUM](https://github.com/VIsion-Hub-KR/orca-plus/pull/PRNUM) |
+| 2026-12-28 | 1.4.324 · zoom.30 | Windows 설치 파일도 화면이 죽지 않는 Electron으로 묶기 | 호환성 | [#100](https://github.com/VIsion-Hub-KR/orca-plus/issues/100) | [#102](https://github.com/VIsion-Hub-KR/orca-plus/pull/102) |
+| 2026-12-28 | 1.4.324 · zoom.30 | Windows에 설치하면 ARM용 파일 7개가 빠집니다 | 버그 | [#101](https://github.com/VIsion-Hub-KR/orca-plus/issues/101) | [#102](https://github.com/VIsion-Hub-KR/orca-plus/pull/102) |
 
 zoom.27까지는 색이 반대였습니다. 위 기록의 색 이름은 그때의 색입니다.
 
