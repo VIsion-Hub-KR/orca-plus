@@ -6,7 +6,7 @@ owner: Vision Hub
 summary: "공식 Orca에 칸 정리, 상태 불빛, 질문 띠, 질문 이동을 더한 Windows·macOS용 앱입니다."
 tags: [Orca, Windows, macOS, Claude Code, Codex, Antigravity]
 created: "2026.12.25.(금) 오후 5:37"
-updated: "2026.12.28.(월) 오전 1:00"
+updated: "2026.12.28.(월) 오전 1:21"
 version: "zoom.30"
 ---
 
@@ -23,19 +23,19 @@ version: "zoom.30"
 
 **3줄 요약**
 
-- Orca+는 공식 Orca에 12가지 기능을 더한 앱입니다. **[Windows용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.29/Orca%2B-1.4.322-windows.exe)** · **[맥용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.29/Orca%2B-1.4.322.dmg)**
+- Orca+는 공식 Orca에 12가지 기능을 더한 앱입니다. **[Windows용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324-windows.exe)** · **[맥용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324.dmg)**
 - 색으로 AI의 상태와 도구를 구분하고, 단축키로 칸과 질문 사이를 이동합니다.
 - 모든 변경은 Issue와 PR로 남깁니다. 현황판은 [#37](https://github.com/VIsion-Hub-KR/orca-plus/issues/37)입니다.
 </callout>
 
 ## 내려받기
 
-<a href="https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.29/Orca%2B-1.4.322-windows.exe"><img src="https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/button-windows.png" width="300" alt="Windows용 받기"></a> <a href="https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.29/Orca%2B-1.4.322.dmg"><img src="https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/button-mac.png" width="300" alt="맥용 받기"></a>
+<a href="https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324-windows.exe"><img src="https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/button-windows.png" width="300" alt="Windows용 받기"></a> <a href="https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324.dmg"><img src="https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/button-mac.png" width="300" alt="맥용 받기"></a>
 
 | 내 컴퓨터 | 받을 파일 | 필요한 것 |
 |---|---|---|
-| Windows | [Orca+-1.4.322-windows.exe](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.29/Orca%2B-1.4.322-windows.exe) | 64비트 Windows |
-| 맥 | [Orca+-1.4.322.dmg](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.322-zoom.29/Orca%2B-1.4.322.dmg) | Apple 칩(M1 이상), macOS 13.4 이상 |
+| Windows | [Orca+-1.4.324-windows.exe](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324-windows.exe) | 64비트 Windows |
+| 맥 | [Orca+-1.4.324.dmg](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324.dmg) | Apple 칩(M1 이상), macOS 13.4 이상 |
 
 공식 Orca를 쓰고 있었다면 먼저 닫으세요. 쓰던 대화와 로그인은 그대로 이어집니다.
 
@@ -53,7 +53,7 @@ version: "zoom.30"
 
 1. 받은 파일을 두 번 누릅니다.
 2. 파란 경고가 나오면 **추가 정보**를 누릅니다. 개인이 만든 앱이라 인증서가 없어서 나옵니다.
-3. 앱 이름이 `Orca+-1.4.322-windows.exe`인지 보고 **실행**을 누릅니다.
+3. 앱 이름이 `Orca+-1.4.324-windows.exe`인지 보고 **실행**을 누릅니다.
 4. **설치**를 누르고, 끝나면 **마침**을 누릅니다. 처음 열 때는 조금 걸립니다.
 
 ![추가 정보를 누른 뒤 앱 이름을 보고 실행을 누릅니다](https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/warning.png)
@@ -264,10 +264,11 @@ bash ../orca-plus/kit/sign.sh setup
 | 2026-12-27 | 1.4.324 · zoom.30 | ESC로 멈춘 칸의 불빛이 뒤 작업이 있을 때와 없을 때 다릅니다 | 버그 | [#92](https://github.com/VIsion-Hub-KR/orca-plus/issues/92) | [#99](https://github.com/VIsion-Hub-KR/orca-plus/pull/99) |
 | 2026-12-28 | 1.4.324 · zoom.30 | Windows 설치 파일도 화면이 죽지 않는 Electron으로 묶기 | 호환성 | [#100](https://github.com/VIsion-Hub-KR/orca-plus/issues/100) | [#102](https://github.com/VIsion-Hub-KR/orca-plus/pull/102) |
 | 2026-12-28 | 1.4.324 · zoom.30 | Windows에 설치하면 ARM용 파일 7개가 빠집니다 | 버그 | [#101](https://github.com/VIsion-Hub-KR/orca-plus/issues/101) | [#102](https://github.com/VIsion-Hub-KR/orca-plus/pull/102) |
+| 2026-12-28 | 1.4.324 · zoom.30 | zoom.30 설치 파일 공개하고 받기 링크 바꾸기 | 문서 | [#103](https://github.com/VIsion-Hub-KR/orca-plus/issues/103) | [#PRNUM](https://github.com/VIsion-Hub-KR/orca-plus/pull/PRNUM) |
 
 zoom.27까지는 색이 반대였습니다. 위 기록의 색 이름은 그때의 색입니다.
 
-zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. zoom.12 뒤에 설치한 판은 zoom.20, 23, 24입니다. zoom.26은 배포하지 않고 zoom.27에 합쳤습니다. zoom.28도 배포하지 않고 zoom.29에 합쳤습니다. zoom.30은 아직 설치 파일로 배포하지 않았습니다.
+zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. zoom.12 뒤에 설치한 판은 zoom.20, 23, 24입니다. zoom.26은 배포하지 않고 zoom.27에 합쳤습니다. zoom.28도 배포하지 않고 zoom.29에 합쳤습니다.
 
 ## 라이선스와 관계
 
@@ -275,6 +276,13 @@ zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. 
 - Orca+는 Vision Hub가 따로 만든 비공식 변경판입니다. Lovecast Inc., Anthropic, OpenAI, Google과 관계가 없습니다.
 
 ## 작업로그
+
+<toggle>
+
+**zoom.30 · 2026.12.28.(월) · 설치 파일 공개**
+
+- Windows와 맥 설치 파일을 공개하고 받기 링크를 zoom.30으로 바꿨습니다.
+</toggle>
 
 <toggle>
 
