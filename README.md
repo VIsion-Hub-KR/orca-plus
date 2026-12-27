@@ -6,7 +6,7 @@ owner: Vision Hub
 summary: "공식 Orca에 칸 정리, 상태 불빛, 질문 띠, 질문 이동을 더한 Windows·macOS용 앱입니다."
 tags: [Orca, Windows, macOS, Claude Code, Codex, Antigravity]
 created: "2026.12.25.(금) 오후 5:37"
-updated: "2026.12.27.(일) 오후 11:58"
+updated: "2026.12.28.(월) 오전 1:00"
 version: "zoom.30"
 ---
 
@@ -158,7 +158,7 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 | `kit/question-*.patch` | 질문 띠, 원 버튼, 질문 이동. 좁은 칸과 일반 화면 |
 | `kit/windows-*.patch` | Windows 단축키와 알림 이름 |
 | `kit/own-updates.patch` | 공식 업데이트가 Orca+를 덮어쓰지 않게 함 |
-| `kit/pack-win.mjs` | Windows 설치 파일 만들기 |
+| `kit/pack-win.mjs` | Windows 설치 파일 만들기. 맥 판과 같은 Electron을 넣고, 풀리지 않는 파일이 없는지 검사 |
 | `kit/plus-control.patch` | Orca+ 안의 화면 제어 |
 | `kit/*.cjs` | 자동 시험 6종, 화면이 죽지 않는지 보는 점검, 앱 포장 설정 |
 | `kit/electron.sh` | 화면이 죽는 Electron 판을 피함 |
@@ -262,6 +262,8 @@ bash ../orca-plus/kit/sign.sh setup
 | 2026-12-26 | 1.4.322 · zoom.29 | 새 설치 파일 공개하고 받기 링크 바꾸기 | 문서 | [#89](https://github.com/VIsion-Hub-KR/orca-plus/issues/89) | [#90](https://github.com/VIsion-Hub-KR/orca-plus/pull/90) |
 | 2026-12-27 | 1.4.324 · zoom.30 | 공식 Orca 1.4.324에 맞춰 다시 만들기 | 호환성 | [#98](https://github.com/VIsion-Hub-KR/orca-plus/issues/98) | [#99](https://github.com/VIsion-Hub-KR/orca-plus/pull/99) |
 | 2026-12-27 | 1.4.324 · zoom.30 | ESC로 멈춘 칸의 불빛이 뒤 작업이 있을 때와 없을 때 다릅니다 | 버그 | [#92](https://github.com/VIsion-Hub-KR/orca-plus/issues/92) | [#99](https://github.com/VIsion-Hub-KR/orca-plus/pull/99) |
+| 2026-12-28 | 1.4.324 · zoom.30 | Windows 설치 파일도 화면이 죽지 않는 Electron으로 묶기 | 호환성 | [#100](https://github.com/VIsion-Hub-KR/orca-plus/issues/100) | [#102](https://github.com/VIsion-Hub-KR/orca-plus/pull/102) |
+| 2026-12-28 | 1.4.324 · zoom.30 | Windows에 설치하면 ARM용 파일 7개가 빠집니다 | 버그 | [#101](https://github.com/VIsion-Hub-KR/orca-plus/issues/101) | [#102](https://github.com/VIsion-Hub-KR/orca-plus/pull/102) |
 
 zoom.27까지는 색이 반대였습니다. 위 기록의 색 이름은 그때의 색입니다.
 
@@ -273,6 +275,15 @@ zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. 
 - Orca+는 Vision Hub가 따로 만든 비공식 변경판입니다. Lovecast Inc., Anthropic, OpenAI, Google과 관계가 없습니다.
 
 ## 작업로그
+
+<toggle>
+
+**zoom.30 · 2026.12.28.(월) · Windows 설치 파일 묶는 방법**
+
+- Windows 판도 화면이 죽지 않는 Electron 45.8.0으로 묶습니다.
+- 설치할 때 ARM용 파일이 빠지던 문제를 고쳤습니다.
+- 받기 링크는 zoom.29 그대로입니다.
+</toggle>
 
 <toggle>
 

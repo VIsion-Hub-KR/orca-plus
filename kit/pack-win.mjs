@@ -3,7 +3,7 @@
 // node pack-win.mjs <official orca-windows-setup.exe> <build folder with source/ and dist/> <output folder>
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, resolve } from 'node:path'
 
@@ -90,8 +90,43 @@ cpSync(join(kit, 'PretendardVariable-LICENSE.txt'), join(res, 'LICENSE-Pretendar
 const maker = 'Orca+ (unofficial build of Orca)'
 const { NtExecutable, NtExecutableResource, Resource } = await import(pkgs.resolve('resedit'))
 const main = join(app, 'Orca.exe')
+const official = NtExecutable.from(readFileSync(main), { ignoreCert: true })
+// The Mac build moves off an Electron that ends its own window (electron.sh); this one follows it. The official app
+// is Electron's own files with its icon and name on the executable, so those two are all that has to be carried over.
+const electron = JSON.parse(readFileSync(join(source, 'node_modules/electron/package.json'))).version
+const electronIn = (file) => readFileSync(file).toString('latin1').match(/Electron\/(\d+\.\d+\.\d+)/)?.[1]
+const fuses = (file) => { const b = readFileSync(file); const i = b.indexOf('dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX'); need(i > 0, 'no fuses'); return b.subarray(i + 32, i + 34 + b[i + 33]).toString('hex') }
+const was = electronIn(main)
+need(was, 'no Electron version in the official app')
+if (was !== electron) {
+  const from = join(realpathSync(join(source, 'node_modules/electron')), 'package.json')
+  const { downloadArtifact } = await import(createRequire(from).resolve('@electron/get'))
+  const zip = await downloadArtifact({ version: electron, artifactName: 'electron', platform: 'win32', arch: 'x64',
+    checksums: JSON.parse(readFileSync(join(source, 'node_modules/electron/checksums.json'))) })
+  const fresh = join(out, 'electron')
+  mkdirSync(fresh)
+  execFileSync('bsdtar', ['-xf', zip, '-C', fresh])
+  need(fuses(join(fresh, 'electron.exe')) === fuses(main), 'the official app has other Electron switches')
+  const names = { 'electron.exe': 'Orca.exe', 'electron_wer.dll': 'Orca_wer.dll', LICENSE: 'LICENSE.electron.txt' }
+  const inResources = (f) => f === 'resources' || f.startsWith('resources/')
+  const moved = new Set()
+  for (const f of readdirSync(fresh, { recursive: true })) {
+    if (statSync(join(fresh, f)).isDirectory() || f === 'version' || inResources(f)) continue
+    const to = names[f] ?? f
+    need(existsSync(join(app, to)), `the official app has no ${to}`)
+    cpSync(join(fresh, f), join(app, to))
+    moved.add(to)
+  }
+  for (const f of readdirSync(app, { recursive: true })) {
+    if (!inResources(f) && !statSync(join(app, f)).isDirectory()) need(moved.has(f), `${f} is not from Electron ${electron}`)
+  }
+  rmSync(fresh, { recursive: true })
+  need(electronIn(main) === electron, 'the executable was not replaced')
+  console.log('electron', was, '->', electron, moved.size)
+}
 const pe = NtExecutable.from(readFileSync(main), { ignoreCert: true })
 const rsrc = NtExecutableResource.from(pe)
+if (was !== electron) rsrc.entries = NtExecutableResource.from(official).entries
 for (const info of Resource.VersionInfo.fromEntries(rsrc.entries)) {
   for (const lang of info.getAllLanguagesForStringValues()) {
     info.setStringValues(lang, { ProductName: 'Orca+', FileDescription: 'Orca+', CompanyName: maker, ProductVersion: ours })
@@ -142,7 +177,7 @@ edit('orca-installer-hooks.nsh', [
 ])
 writeFileSync(join(out, 'builder.cjs'), `module.exports = {
   appId: 'com.visionhub.orca-widths', productName: 'Orca+', directories: { output: ${JSON.stringify(join(out, 'dist'))}, buildResources: ${JSON.stringify(join(source, 'resources/build'))} },
-  electronVersion: ${JSON.stringify(JSON.parse(readFileSync(join(source, 'node_modules/electron/package.json'))).version)},
+  electronVersion: ${JSON.stringify(electron)},
   npmRebuild: false, publish: null, compression: ${JSON.stringify(process.env.ORCA_PACK_COMPRESSION ?? 'normal')},
   win: { executableName: 'Orca', target: [{ target: 'nsis', arch: ['x64'] }], icon: ${JSON.stringify(join(source, 'resources/build/icon.ico'))} },
   nsis: { oneClick: false, artifactName: 'Orca+-${version}-windows.exe', shortcutName: 'Orca+', uninstallDisplayName: 'Orca+', createDesktopShortcut: 'always',
@@ -155,6 +190,11 @@ mkdirSync(project)
 const { name, description } = JSON.parse(readFileSync(join(source, 'package.json')))
 writeFileSync(join(project, 'package.json'), JSON.stringify({ name, productName: 'Orca+', version: ours, description, author: maker, homepage: 'https://github.com/VIsion-Hub-KR/orca-plus', private: true }))
 writeFileSync(join(project, 'package-lock.json'), JSON.stringify({ name, version: ours, lockfileVersion: 3, packages: {} }))
-const env = { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false', ELECTRON_BUILDER_CACHE: join(out, 'cache') }
+// The installer leaves out, without a word, files packed with 7-Zip's own ARM64 filter; Orca packs and checks its own the same way.
+const env = { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false', ELECTRON_BUILDER_CACHE: join(out, 'cache'), ELECTRON_BUILDER_7Z_FILTER: 'BCJ2' }
 execFileSync(join(source, 'node_modules/.bin/electron-builder'), ['--projectDir', project, '--config', join(out, 'builder.cjs'), '--win', 'nsis', '--x64', '--prepackaged', app, '--publish', 'never'], { cwd: project, env, stdio: 'inherit' })
-for (const f of readdirSync(join(out, 'dist'))) if (f.endsWith('.exe')) console.log('made', f, readFileSync(join(out, 'dist', f)).length)
+for (const f of readdirSync(join(out, 'dist'))) {
+  if (!f.endsWith('.exe')) continue
+  execFileSync(process.execPath, [join(source, 'config/scripts/desktop-distribution/windows/verify-windows-installer-archive.cjs'), join(out, 'dist', f)], { cwd: source, stdio: 'inherit' })
+  console.log('made', f, statSync(join(out, 'dist', f)).size)
+}
