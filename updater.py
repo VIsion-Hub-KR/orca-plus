@@ -29,7 +29,7 @@ TICKET = ROOT / "candidate.json"
 RECEIPT = ROOT / "installed.json"
 LABEL = "com.visionhub.orca-widths-updater"
 REQ = 'anchor apple generic and identifier "com.stablyai.orca" and certificate leaf[subject.OU] = "6CX3WHS9HZ"'
-SUFFIX = "-local.zoom.30"
+SUFFIX = "-local.zoom.31"
 
 
 def need(ok, detail):
@@ -171,6 +171,7 @@ def verify(app, ticket=None):
     if v.endswith(SUFFIX):
         fixed_signature(app)
         need(b"terminal:equalize-groups" in b, "missing native group shortcut")
+        need(b.count(b"ui:openTerminalInNewWindow") >= 2, "missing Dock window")
         out = res / "app.asar.unpacked/out"
         need(window_has(out, b"orca-plus-finished-pane-glow"), "missing finished glow")
         need(window_has(out, b"orca-plus-question-pinned"), "missing question text")
@@ -220,7 +221,7 @@ def swap(a, b):
 
 def tests(work):
     data = {}
-    for name in ["overlap", "multi-window", "chords", "cycle", "finished", "question"]:
+    for name in ["overlap", "multi-window", "chords", "cycle", "finished", "question", "dock"]:
         log = (work / (name + ".log")).read_text(errors="replace")
         lines = [x[10:] for x in log.splitlines() if x.startswith("TEST_PASS ")]
         need("TEST_FAIL" not in log and len(lines) == 1, "missing fixture result")
@@ -251,6 +252,9 @@ def tests(work):
     need(q["panes"] == 2 and all(q[k] for k in (
         "enlarged", "whole", "colours", "mouse", "follows", "longScrolls", "ownPin",
         "selection", "words", "antigravity", "otherPrograms", "button", "zoom", "keys", "sizeKept")), "question text check failed")
+    k = data["dock"]
+    need(k["windows"] == 4 and all(k[x] for x in (
+        "keepsFront", "runs", "returning", "elsewhere", "minimized", "noWorkspace", "fromNew", "closing")), "Dock window check failed")
     return data
 
 
@@ -296,7 +300,7 @@ def build(target):
                         os.killpg(p.pid, signal.SIGKILL)
                         p.wait()
                 raise
-        for name in ["overlap.log", "multi-window.log", "chords.log", "cycle.log", "finished.log", "question.log"]:
+        for name in ["overlap.log", "multi-window.log", "chords.log", "cycle.log", "finished.log", "question.log", "dock.log"]:
             if (w / name).exists():
                 shutil.copyfile(w / name, ROOT / name)
         need(result == 0, "build/test failed, see build.log")

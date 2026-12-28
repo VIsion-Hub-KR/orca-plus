@@ -1,0 +1,286 @@
+diff --git a/src/main/index.ts b/src/main/index.ts
+index 38d9c66c78ef0d8fad63d5d58343cd45c8229482..e84d3bcc33274d07750a873ff879231de6414772 100644
+--- a/src/main/index.ts
++++ b/src/main/index.ts
+@@ -1,6 +1,7 @@
+-import { app, clipboard, dialog, ipcMain } from 'electron'
++import { app, clipboard, dialog, ipcMain, screen } from 'electron'
+ import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
+ import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
++import { createDockNewWindowHandler } from './window/activation/orca-plus-dock-new-window'
+ import {
+   isBackgroundLaunch,
+   isOrcadSidecarLaunch
+@@ -20,7 +21,7 @@ import {
+ } from './startup/quit/mac-window-reopen'
+ import { mainProcessState as state } from './startup/main-process-state'
+ import { mainWindow } from './window/app-window-registry'
+-import { sendToMainWindow } from './window/app-window-routing'
++import { sendToFocusedFullWindow, sendToMainWindow } from './window/app-window-routing'
+ import { runMainProcessPreflight } from './startup/main-process-preflight'
+ import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
+ import { runAgentHooksUninstallPreflight } from './startup/uninstall/agent-hooks-uninstall-preflight'
+@@ -186,7 +187,12 @@ function publishOsOpenedDocuments(): void {
+ 
+ const handleMacAppActivation = createMacAppActivationHandler({
+   getWindow: () => mainWindow(),
+-  requestActivation: () => requestDesktopActivation([], 'activate')
++  requestActivation: () => requestDesktopActivation([], 'activate'),
++  onDockClick: createDockNewWindowHandler({
++    app,
++    screen: () => screen,
++    openWindow: () => sendToFocusedFullWindow('ui:openTerminalInNewWindow')
++  })
+ })
+ 
+ // Early, while the process that launched Orca may still run.
+diff --git a/src/main/window/activation/macos-app-activation.ts b/src/main/window/activation/macos-app-activation.ts
+index 92b5765f267096dfe81a0fdcb4c4416a9c4bc6ea..0dfa22c0805b003606308a42f0b00543d35ba866 100644
+--- a/src/main/window/activation/macos-app-activation.ts
++++ b/src/main/window/activation/macos-app-activation.ts
+@@ -3,12 +3,15 @@ import type { BrowserWindow } from 'electron'
+ export function createMacAppActivationHandler(options: {
+   getWindow: () => BrowserWindow | null
+   requestActivation: () => void
+-}): () => void {
+-  return () => {
++  onDockClick: (hasVisibleWindows: boolean) => void
++}): (event?: unknown, hasVisibleWindows?: boolean) => void {
++  return (_event, hasVisibleWindows) => {
+     const window = options.getWindow()
+     // Refocusing a macOS window can race its scene-backed Space transition.
+     if (!window || window.isDestroyed()) {
+       options.requestActivation()
++      return
+     }
++    options.onDockClick(hasVisibleWindows === true)
+   }
+ }
+diff --git a/src/main/window/activation/orca-plus-dock-new-window.ts b/src/main/window/activation/orca-plus-dock-new-window.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4643ac51e6291d34ca90f0631e5f51477fa41879
+--- /dev/null
++++ b/src/main/window/activation/orca-plus-dock-new-window.ts
+@@ -0,0 +1,62 @@
++type Point = { x: number; y: number }
++type Area = Point & { width: number; height: number }
++
++type DockApp = {
++  isActive(): boolean
++  on(event: 'did-become-active', listener: () => void): unknown
++}
++
++type DockScreen = {
++  getCursorScreenPoint(): Point
++  getDisplayNearestPoint(point: Point): { bounds: Area; workArea: Area }
++}
++
++// One Dock click reports both "became active" and "activate"; they arrive together, in either order.
++const SAME_CLICK_MS = 1000
++const HIDDEN_DOCK_REACH = 160
++
++/** The Dock takes its strip out of the work area; a Dock that hides itself leaves the edges full. */
++export function pointerOnDock(screen: DockScreen): boolean {
++  const { x, y } = screen.getCursorScreenPoint()
++  const { bounds, workArea } = screen.getDisplayNearestPoint({ x, y })
++  const left = workArea.x - bounds.x
++  const right = bounds.x + bounds.width - (workArea.x + workArea.width)
++  const bottom = bounds.y + bounds.height - (workArea.y + workArea.height)
++  const reach = left + right + bottom === 0 ? HIDDEN_DOCK_REACH : 0
++  return (
++    x < workArea.x + reach ||
++    x >= workArea.x + workArea.width - reach ||
++    y >= workArea.y + workArea.height - reach
++  )
++}
++
++/**
++ * Orca+: clicking the Dock icon while Orca is already in front opens another window.
++ * A click that only brings Orca back does not, and neither does `orca open`, which macOS
++ * reports as the same event with the pointer elsewhere.
++ */
++export function createDockNewWindowHandler(deps: {
++  app: DockApp
++  screen: () => DockScreen
++  openWindow: () => void
++  now?: () => number
++}): (hasVisibleWindows: boolean) => void {
++  const now = deps.now ?? Date.now
++  let becameActiveAt = -Infinity
++  let returningAt = -Infinity
++  deps.app.on('did-become-active', () => {
++    becameActiveAt = now() - returningAt < SAME_CLICK_MS ? -Infinity : now()
++    returningAt = -Infinity
++  })
++  return (hasVisibleWindows) => {
++    if (!deps.app.isActive()) {
++      returningAt = now()
++      return
++    }
++    const justReturned = now() - becameActiveAt < SAME_CLICK_MS
++    becameActiveAt = -Infinity
++    if (!justReturned && hasVisibleWindows && pointerOnDock(deps.screen())) {
++      deps.openWindow()
++    }
++  }
++}
+diff --git a/src/preload/api/window-ui/ui-bridge-tab-and-browser-commands.ts b/src/preload/api/window-ui/ui-bridge-tab-and-browser-commands.ts
+index cf642be5ac8c6d8ddcd651d49c1bac3d40a47e4c..84283387953091869834b3e41a6550d1a474e45b 100644
+--- a/src/preload/api/window-ui/ui-bridge-tab-and-browser-commands.ts
++++ b/src/preload/api/window-ui/ui-bridge-tab-and-browser-commands.ts
+@@ -159,6 +159,10 @@ export const uiTabAndBrowserCommandsApi = {
+     const listener = (_event: Electron.IpcRendererEvent) => callback()
+     return subscribeToIpc('ui:moveActiveTabToNewWindow', listener)
+   },
++  onOpenTerminalInNewWindow: (callback: () => void): (() => void) => {
++    const listener = (_event: Electron.IpcRendererEvent) => callback()
++    return subscribeToIpc('ui:openTerminalInNewWindow', listener)
++  },
+   onExportPdfRequested: (callback: () => void): (() => void) => {
+     const listener = (_event: Electron.IpcRendererEvent) => callback()
+     return subscribeToIpc('export:requestPdf', listener)
+diff --git a/src/preload/api/window-ui/ui-command-event-api.ts b/src/preload/api/window-ui/ui-command-event-api.ts
+index 0fb157c2adb6d4558ec55a3a2c7249fdc792e3f0..fc3c21549627515399949f1e5ea72045d5ff0f11 100644
+--- a/src/preload/api/window-ui/ui-command-event-api.ts
++++ b/src/preload/api/window-ui/ui-command-event-api.ts
+@@ -193,6 +193,7 @@ export type UiCommandEventApi = {
+   onCtrlTabKeyUp: (callback: () => void) => () => void
+   onToggleStatusBar: (callback: () => void) => () => void
+   onMoveActiveTabToNewWindow: (callback: () => void) => () => void
++  onOpenTerminalInNewWindow: (callback: () => void) => () => void
+   onDictationKeyDown: (callback: () => void) => () => void
+   onExportPdfRequested: (callback: () => void) => () => void
+   onAppMenuPaste: (callback: () => void) => () => void
+diff --git a/src/renderer/src/app-shell/app-commands/workspace-shortcut-ipc-bridge.ts b/src/renderer/src/app-shell/app-commands/workspace-shortcut-ipc-bridge.ts
+index ac4dfbbe687118ae5495af36611e34934240a044..e63e457b10986fd4293b5ec3f915e3ce93eb4ee6 100644
+--- a/src/renderer/src/app-shell/app-commands/workspace-shortcut-ipc-bridge.ts
++++ b/src/renderer/src/app-shell/app-commands/workspace-shortcut-ipc-bridge.ts
+@@ -17,6 +17,7 @@ import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/wor
+ import { canNavigateWorktreeHistory } from '@/app-shell/chrome/titlebar-worktree-history-controls'
+ import { registerUnmountedWorkspaceCycleShortcutListener } from './unmounted-workspace-cycle-shortcut'
+ import { moveActiveTabToNewWindow } from '@/lib/workspace/ownership/move-active-tab-to-new-window'
++import { openTerminalInNewWindow } from '@/lib/workspace/ownership/open-terminal-in-new-window'
+ import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
+ 
+ export function toggleQuickCommandsMenuFromShortcut(): void {
+@@ -121,6 +122,7 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
+   unsubs.push(window.api.ui.onWorktreeHistoryNavigate(navigateWorktreeHistoryFromShortcut))
+ 
+   unsubs.push(window.api.ui.onMoveActiveTabToNewWindow(moveActiveTabToNewWindow))
++  unsubs.push(window.api.ui.onOpenTerminalInNewWindow(() => void openTerminalInNewWindow()))
+ 
+   unsubs.push(
+     window.api.ui.onToggleStatusBar(() => {
+diff --git a/src/renderer/src/lib/workspace/ownership/open-terminal-in-new-window.ts b/src/renderer/src/lib/workspace/ownership/open-terminal-in-new-window.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4a8424dced0de0b4a2f2dbd31d983ab65fc868f4
+--- /dev/null
++++ b/src/renderer/src/lib/workspace/ownership/open-terminal-in-new-window.ts
+@@ -0,0 +1,95 @@
++import { toast } from 'sonner'
++import { translate } from '@/i18n/i18n'
++import { useAppStore } from '@/store/index'
++import { createNewTerminalTab } from '@/lib/workspace/tabs/terminal-tab-create'
++import { resolveTerminalWorktreeRoute } from '@/lib/workspace/ownership/terminal-worktree-route'
++import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
++import { moveFailedMessage } from '@/runtime/window-ownership/window-ownership-toast-labels'
++import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
++import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
++import { getResolvedExecutionHostIdForWorktree } from './resolved-worktree-execution-host'
++import { workspaceRefForRenderer } from './window-ownership-client'
++import { moveTabToNewWindow } from './tab-window-moves'
++
++const TAB_SHOWN_TIMEOUT_MS = 10_000
++let opening = false
++
++type CreatedTab = { readonly id: string; readonly entityId: string }
++
++function waitForTab(
++  worktreeId: string,
++  matches: (tab: CreatedTab) => boolean
++): Promise<CreatedTab | null> {
++  const find = (): CreatedTab | undefined =>
++    (useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []).find(matches)
++  return new Promise((resolve) => {
++    const finish = (tab: CreatedTab | null): void => {
++      clearTimeout(timer)
++      unsubscribe()
++      resolve(tab)
++    }
++    const timer = setTimeout(() => finish(null), TAB_SHOWN_TIMEOUT_MS)
++    const unsubscribe = useAppStore.subscribe(() => {
++      const tab = find()
++      if (tab) {
++        finish(tab)
++      }
++    })
++    const shown = find()
++    if (shown) {
++      finish(shown)
++    }
++  })
++}
++
++/** Orca+: a new terminal of the workspace in front, in a window of its own. A window always holds a tab. */
++export async function openTerminalInNewWindow(): Promise<void> {
++  if (opening) {
++    return
++  }
++  const state = useAppStore.getState()
++  const worktreeId = state.activeWorktreeId
++  const hostId =
++    worktreeId && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID
++      ? getResolvedExecutionHostIdForWorktree(state, worktreeId)
++      : null
++  if (!worktreeId || !hostId) {
++    toast.error(
++      moveFailedMessage({ workspaces: [], targetWindowKey: '', reason: 'no_active_workspace' })
++    )
++    return
++  }
++  opening = true
++  let localTabId: string | null = null
++  let moved = false
++  try {
++    const route = resolveTerminalWorktreeRoute(state, worktreeId)
++    let created: Promise<CreatedTab | null>
++    if (route && isWebRuntimeSessionActive(route.runtimeEnvironmentId)) {
++      // The other computer names the tab, so take the one that was not there before.
++      const before = new Set((state.unifiedTabsByWorktree[worktreeId] ?? []).map((tab) => tab.id))
++      created = waitForTab(worktreeId, (tab) => !before.has(tab.id))
++      createNewTerminalTab(worktreeId)
++    } else {
++      const tabId = createNonSecureContextUuid()
++      localTabId = tabId
++      created = waitForTab(worktreeId, (tab) => tab.entityId === tabId)
++      // Not selected here: this window keeps showing what it shows.
++      state.createTab(worktreeId, undefined, undefined, { id: tabId, activate: false })
++    }
++    const tab = await created
++    moved =
++      tab !== null &&
++      (await moveTabToNewWindow(workspaceRefForRenderer(worktreeId, hostId), tab.id)).ok
++  } catch (error) {
++    console.warn('[orca-plus] Failed to open a new window:', error)
++  } finally {
++    opening = false
++  }
++  if (!moved) {
++    if (localTabId) {
++      useAppStore.getState().closeTab(localTabId, { reason: 'cleanup' })
++    }
++    toast.error(translate('tabWindow.failed', 'Could not move to that window.'))
++  }
++}
+diff --git a/src/renderer/src/web/preload-api/preferences/web-ui-api.ts b/src/renderer/src/web/preload-api/preferences/web-ui-api.ts
+index 99355b14fac98ee2b0e90d1b4dd664321c3e088c..b4bd5a2cdaf6012a841c81a723e46da879251b8b 100644
+--- a/src/renderer/src/web/preload-api/preferences/web-ui-api.ts
++++ b/src/renderer/src/web/preload-api/preferences/web-ui-api.ts
+@@ -269,6 +269,7 @@ export function createWebUiApi(): WebUiApi {
+     onCtrlTabKeyUp: () => noopUnsubscribe,
+     onToggleStatusBar: () => noopUnsubscribe,
+     onMoveActiveTabToNewWindow: () => noopUnsubscribe,
++    onOpenTerminalInNewWindow: () => noopUnsubscribe,
+     onDictationKeyDown: () => noopUnsubscribe,
+     onActivateWorktree: () => noopUnsubscribe,
+     onCreateTerminal: () => noopUnsubscribe,
