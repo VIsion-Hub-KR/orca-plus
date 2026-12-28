@@ -6,8 +6,8 @@ owner: Vision Hub
 summary: "공식 Orca에 칸 정리, 상태 불빛, 질문 띠, 질문 이동을 더한 Windows·macOS용 앱입니다."
 tags: [Orca, Windows, macOS, Claude Code, Codex, Antigravity]
 created: "2026.12.25.(금) 오후 5:37"
-updated: "2026.12.28.(월) 오전 1:21"
-version: "zoom.30"
+updated: "2026.12.28.(월) 오후 2:03"
+version: "zoom.31"
 ---
 
 <callout>
@@ -23,7 +23,7 @@ version: "zoom.30"
 
 **3줄 요약**
 
-- Orca+는 공식 Orca에 12가지 기능을 더한 앱입니다. **[Windows용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324-windows.exe)** · **[맥용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324.dmg)**
+- Orca+는 공식 Orca에 13가지 기능을 더한 앱입니다. **[Windows용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324-windows.exe)** · **[맥용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324.dmg)**
 - 색으로 AI의 상태와 도구를 구분하고, 단축키로 칸과 질문 사이를 이동합니다.
 - 모든 변경은 Issue와 PR로 남깁니다. 현황판은 [#37](https://github.com/VIsion-Hub-KR/orca-plus/issues/37)입니다.
 </callout>
@@ -90,6 +90,7 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 | **도구마다 다른 색** | Claude Code 주황, Codex 초록, 안티그래비티 파랑 | 자동 | zoom.24 | [#32](https://github.com/VIsion-Hub-KR/orca-plus/issues/32) | [#68](https://github.com/VIsion-Hub-KR/orca-plus/pull/68) |
 | **배율에 맞는 질문 글자** | 답변을 줄이거나 키우면 질문도 같은 비율로 | 자동 | zoom.21 | [#29](https://github.com/VIsion-Hub-KR/orca-plus/issues/29) | [#65](https://github.com/VIsion-Hub-KR/orca-plus/pull/65) |
 | **위·아래 질문으로 이동** | 지금 답변의 질문, 그 앞뒤 질문, 맨 아래로 | ↑ ↓ 버튼 · Alt+G · Alt+B<br>맥 Option+G · Option+B | zoom.23 | [#25](https://github.com/VIsion-Hub-KR/orca-plus/issues/25) [#26](https://github.com/VIsion-Hub-KR/orca-plus/issues/26) [#30](https://github.com/VIsion-Hub-KR/orca-plus/issues/30) [#31](https://github.com/VIsion-Hub-KR/orca-plus/issues/31) | [#61](https://github.com/VIsion-Hub-KR/orca-plus/pull/61) [#62](https://github.com/VIsion-Hub-KR/orca-plus/pull/62) [#66](https://github.com/VIsion-Hub-KR/orca-plus/pull/66) [#67](https://github.com/VIsion-Hub-KR/orca-plus/pull/67) |
+| **독을 클릭해 새 창 열기** | Orca+가 맨 앞일 때 클릭할 때마다 새 터미널 창 하나 | 맥만. 독 아이콘 클릭 | zoom.31 | [#105](https://github.com/VIsion-Hub-KR/orca-plus/issues/105) | [#106](https://github.com/VIsion-Hub-KR/orca-plus/pull/106) |
 | **공식 Orca를 따라 자동으로 다시 만들기** | 새 버전에 기능을 얹고 시험한 뒤 교체 | 맥에서 직접 빌드할 때만 | zoom.6 | [#6](https://github.com/VIsion-Hub-KR/orca-plus/issues/6) [#10](https://github.com/VIsion-Hub-KR/orca-plus/issues/10) [#13](https://github.com/VIsion-Hub-KR/orca-plus/issues/13) [#28](https://github.com/VIsion-Hub-KR/orca-plus/issues/28) | [#44](https://github.com/VIsion-Hub-KR/orca-plus/pull/44) [#48](https://github.com/VIsion-Hub-KR/orca-plus/pull/48) [#50](https://github.com/VIsion-Hub-KR/orca-plus/pull/50) [#64](https://github.com/VIsion-Hub-KR/orca-plus/pull/64) |
 | **Orca+ 안의 AI가 화면 제어** | 같은 앱에서 온 요청만 허용 | `orca computer` | zoom.8 | [#11](https://github.com/VIsion-Hub-KR/orca-plus/issues/11) | [#49](https://github.com/VIsion-Hub-KR/orca-plus/pull/49) |
 
@@ -133,6 +134,17 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 
 ![맨 아래에서 위 질문으로, 다시 아래로 이동하는 다섯 단계](https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-30/move.jpg)
 
+## 창을 여러 개 띄우는 방법
+
+맥에서 직접 빌드한 zoom.31부터 됩니다. 지금 받을 수 있는 설치 파일은 zoom.30이라 아직 들어 있지 않습니다.
+
+![다른 앱을 쓰는 중에는 원래 창이 나오고, Orca+가 맨 앞일 때 클릭하면 새 창이 열립니다](https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-105/dock.png)
+
+- 앱은 하나입니다. 창만 늘어나므로 대화와 작업공간을 함께 씁니다.
+- 새 창은 지금 작업공간의 새 터미널을 담고 열립니다. 열린 작업공간이 없으면 안내만 나옵니다.
+- 새 창을 닫으면 그 안의 터미널은 원래 창의 탭으로 돌아갑니다.
+- 독 확대를 켜 두었으면 커진 아이콘의 아래쪽을 클릭하세요. 마우스가 독 자리에 있을 때만 새 창을 엽니다.
+
 ## 직접 빌드한 앱이 업데이트되는 순서
 
 설치 파일로 설치한 앱에는 해당하지 않습니다. 맥에서 직접 빌드하고 `updater.py`를 등록한 경우입니다.
@@ -141,7 +153,7 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 
 1. 공식 Orca(`/Applications/Orca.app`)를 새 버전으로 업데이트합니다.
 2. 업데이트 도구가 새 소스에 패치를 얹고 빌드합니다.
-3. 숨긴 창에서 자동 시험 6종을 실행합니다. 하나라도 실패하면 지금 앱을 그대로 둡니다.
+3. 숨긴 창에서 자동 시험 7종을 실행합니다. 하나라도 실패하면 지금 앱을 그대로 둡니다.
 4. Orca+를 종료하면 새 판으로 교체합니다. 앱을 강제로 종료하지 않습니다.
 5. 10초쯤 기다렸다가 Orca+를 다시 엽니다. 이전 판은 하나 보관합니다.
 
@@ -157,10 +169,11 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 | `kit/finished-glow.patch` | 금빛과 파란 불빛 |
 | `kit/question-*.patch` | 질문 띠, 원 버튼, 질문 이동. 좁은 칸과 일반 화면 |
 | `kit/windows-*.patch` | Windows 단축키와 알림 이름 |
+| `kit/dock-window.patch` | 독을 클릭해 새 창 열기 |
 | `kit/own-updates.patch` | 공식 업데이트가 Orca+를 덮어쓰지 않게 함 |
 | `kit/pack-win.mjs` | Windows 설치 파일 만들기. 맥 판과 같은 Electron을 넣고, 풀리지 않는 파일이 없는지 검사 |
 | `kit/plus-control.patch` | Orca+ 안의 화면 제어 |
-| `kit/*.cjs` | 자동 시험 6종, 화면이 죽지 않는지 보는 점검, 앱 포장 설정 |
+| `kit/*.cjs` | 자동 시험 7종, 화면이 죽지 않는지 보는 점검, 앱 포장 설정 |
 | `kit/electron.sh` | 화면이 죽는 Electron 판을 피함 |
 | `kit/sign.sh` | 모든 판을 같은 인증서로 서명 |
 | `kit/build.sh` | 공식 소스를 받아 패치, 빌드, 시험, 포장 |
@@ -265,6 +278,7 @@ bash ../orca-plus/kit/sign.sh setup
 | 2026-12-28 | 1.4.324 · zoom.30 | Windows 설치 파일도 화면이 죽지 않는 Electron으로 묶기 | 호환성 | [#100](https://github.com/VIsion-Hub-KR/orca-plus/issues/100) | [#102](https://github.com/VIsion-Hub-KR/orca-plus/pull/102) |
 | 2026-12-28 | 1.4.324 · zoom.30 | Windows에 설치하면 ARM용 파일 7개가 빠집니다 | 버그 | [#101](https://github.com/VIsion-Hub-KR/orca-plus/issues/101) | [#102](https://github.com/VIsion-Hub-KR/orca-plus/pull/102) |
 | 2026-12-28 | 1.4.324 · zoom.30 | zoom.30 설치 파일 공개하고 받기 링크 바꾸기 | 문서 | [#103](https://github.com/VIsion-Hub-KR/orca-plus/issues/103) | [#104](https://github.com/VIsion-Hub-KR/orca-plus/pull/104) |
+| 2026-12-28 | 1.4.324 · zoom.31 | 독 아이콘을 클릭하면 새 창 열기 (맥) | 기능 | [#105](https://github.com/VIsion-Hub-KR/orca-plus/issues/105) | [#106](https://github.com/VIsion-Hub-KR/orca-plus/pull/106) |
 
 zoom.27까지는 색이 반대였습니다. 위 기록의 색 이름은 그때의 색입니다.
 
@@ -276,6 +290,14 @@ zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. 
 - Orca+는 Vision Hub가 따로 만든 비공식 변경판입니다. Lovecast Inc., Anthropic, OpenAI, Google과 관계가 없습니다.
 
 ## 작업로그
+
+<toggle>
+
+**zoom.31 · 2026.12.28.(월) · 독을 클릭해 새 창 열기**
+
+- Orca+가 맨 앞일 때 독을 클릭하면 새 창이 열립니다. 그림과 쓰는 법을 넣었습니다.
+- 받기 링크는 zoom.30 그대로입니다.
+</toggle>
 
 <toggle>
 
