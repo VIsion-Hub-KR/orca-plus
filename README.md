@@ -90,7 +90,7 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 | **도구마다 다른 색** | Claude Code 주황, Codex 초록, 안티그래비티 파랑 | 자동 | zoom.24 | [#32](https://github.com/VIsion-Hub-KR/orca-plus/issues/32) | [#68](https://github.com/VIsion-Hub-KR/orca-plus/pull/68) |
 | **배율에 맞는 질문 글자** | 답변을 줄이거나 키우면 질문도 같은 비율로 | 자동 | zoom.21 | [#29](https://github.com/VIsion-Hub-KR/orca-plus/issues/29) | [#65](https://github.com/VIsion-Hub-KR/orca-plus/pull/65) |
 | **위·아래 질문으로 이동** | 지금 답변의 질문, 그 앞뒤 질문, 맨 아래로 | ↑ ↓ 버튼 · Alt+G · Alt+B<br>맥 Option+G · Option+B | zoom.23 | [#25](https://github.com/VIsion-Hub-KR/orca-plus/issues/25) [#26](https://github.com/VIsion-Hub-KR/orca-plus/issues/26) [#30](https://github.com/VIsion-Hub-KR/orca-plus/issues/30) [#31](https://github.com/VIsion-Hub-KR/orca-plus/issues/31) | [#61](https://github.com/VIsion-Hub-KR/orca-plus/pull/61) [#62](https://github.com/VIsion-Hub-KR/orca-plus/pull/62) [#66](https://github.com/VIsion-Hub-KR/orca-plus/pull/66) [#67](https://github.com/VIsion-Hub-KR/orca-plus/pull/67) |
-| **독을 클릭해 새 창 열기** | Orca+가 맨 앞일 때 클릭할 때마다 새 터미널 창 하나 | 맥만. 독 아이콘 클릭 | zoom.31 | [#105](https://github.com/VIsion-Hub-KR/orca-plus/issues/105) | [#@@PR@@](https://github.com/VIsion-Hub-KR/orca-plus/pull/@@PR@@) |
+| **독을 클릭해 새 창 열기** | Orca+가 맨 앞일 때 클릭할 때마다 새 터미널 창 하나 | 맥만. 독 아이콘 클릭 | zoom.31 | [#105](https://github.com/VIsion-Hub-KR/orca-plus/issues/105) | [#106](https://github.com/VIsion-Hub-KR/orca-plus/pull/106) |
 | **공식 Orca를 따라 자동으로 다시 만들기** | 새 버전에 기능을 얹고 시험한 뒤 교체 | 맥에서 직접 빌드할 때만 | zoom.6 | [#6](https://github.com/VIsion-Hub-KR/orca-plus/issues/6) [#10](https://github.com/VIsion-Hub-KR/orca-plus/issues/10) [#13](https://github.com/VIsion-Hub-KR/orca-plus/issues/13) [#28](https://github.com/VIsion-Hub-KR/orca-plus/issues/28) | [#44](https://github.com/VIsion-Hub-KR/orca-plus/pull/44) [#48](https://github.com/VIsion-Hub-KR/orca-plus/pull/48) [#50](https://github.com/VIsion-Hub-KR/orca-plus/pull/50) [#64](https://github.com/VIsion-Hub-KR/orca-plus/pull/64) |
 | **Orca+ 안의 AI가 화면 제어** | 같은 앱에서 온 요청만 허용 | `orca computer` | zoom.8 | [#11](https://github.com/VIsion-Hub-KR/orca-plus/issues/11) | [#49](https://github.com/VIsion-Hub-KR/orca-plus/pull/49) |
 
@@ -278,7 +278,7 @@ bash ../orca-plus/kit/sign.sh setup
 | 2026-12-28 | 1.4.324 · zoom.30 | Windows 설치 파일도 화면이 죽지 않는 Electron으로 묶기 | 호환성 | [#100](https://github.com/VIsion-Hub-KR/orca-plus/issues/100) | [#102](https://github.com/VIsion-Hub-KR/orca-plus/pull/102) |
 | 2026-12-28 | 1.4.324 · zoom.30 | Windows에 설치하면 ARM용 파일 7개가 빠집니다 | 버그 | [#101](https://github.com/VIsion-Hub-KR/orca-plus/issues/101) | [#102](https://github.com/VIsion-Hub-KR/orca-plus/pull/102) |
 | 2026-12-28 | 1.4.324 · zoom.30 | zoom.30 설치 파일 공개하고 받기 링크 바꾸기 | 문서 | [#103](https://github.com/VIsion-Hub-KR/orca-plus/issues/103) | [#104](https://github.com/VIsion-Hub-KR/orca-plus/pull/104) |
-| 2026-12-28 | 1.4.324 · zoom.31 | 독 아이콘을 클릭하면 새 창 열기 (맥) | 기능 | [#105](https://github.com/VIsion-Hub-KR/orca-plus/issues/105) | [#@@PR@@](https://github.com/VIsion-Hub-KR/orca-plus/pull/@@PR@@) |
+| 2026-12-28 | 1.4.324 · zoom.31 | 독 아이콘을 클릭하면 새 창 열기 (맥) | 기능 | [#105](https://github.com/VIsion-Hub-KR/orca-plus/issues/105) | [#106](https://github.com/VIsion-Hub-KR/orca-plus/pull/106) |
 
 zoom.27까지는 색이 반대였습니다. 위 기록의 색 이름은 그때의 색입니다.
 
