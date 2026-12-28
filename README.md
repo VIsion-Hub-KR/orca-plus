@@ -279,6 +279,7 @@ bash ../orca-plus/kit/sign.sh setup
 | 2026-12-28 | 1.4.324 · zoom.30 | Windows에 설치하면 ARM용 파일 7개가 빠집니다 | 버그 | [#101](https://github.com/VIsion-Hub-KR/orca-plus/issues/101) | [#102](https://github.com/VIsion-Hub-KR/orca-plus/pull/102) |
 | 2026-12-28 | 1.4.324 · zoom.30 | zoom.30 설치 파일 공개하고 받기 링크 바꾸기 | 문서 | [#103](https://github.com/VIsion-Hub-KR/orca-plus/issues/103) | [#104](https://github.com/VIsion-Hub-KR/orca-plus/pull/104) |
 | 2026-12-28 | 1.4.324 · zoom.31 | 독 아이콘을 클릭하면 새 창 열기 (맥) | 기능 | [#105](https://github.com/VIsion-Hub-KR/orca-plus/issues/105) | [#106](https://github.com/VIsion-Hub-KR/orca-plus/pull/106) |
+| 2026-12-28 | 1.4.324 · zoom.31 | 껐다 켜도 새 판으로 바뀌지 않을 때가 있음 | 버그 | [#107](https://github.com/VIsion-Hub-KR/orca-plus/issues/107) | [#108](https://github.com/VIsion-Hub-KR/orca-plus/pull/108) |
 
 zoom.27까지는 색이 반대였습니다. 위 기록의 색 이름은 그때의 색입니다.
 
@@ -297,6 +298,7 @@ zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. 
 
 - Orca+가 맨 앞일 때 독을 클릭하면 새 창이 열립니다. 그림과 쓰는 법을 넣었습니다.
 - 받기 링크는 zoom.30 그대로입니다.
+- 새 판이 준비되면 언제 껐다 켜도 교체되도록 고쳤습니다.
 </toggle>
 
 <toggle>

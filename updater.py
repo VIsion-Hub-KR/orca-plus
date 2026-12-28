@@ -369,6 +369,14 @@ def finish(tx):
     return True
 
 
+def outdated(t):
+    try:
+        return stock() != t["target"] or digest(ROOT / "kit.json") != t["kit"]
+    except Exception:
+        # The official app may be in the middle of its own update; the next run looks again.
+        return True
+
+
 def install(t):
     need(stock(True) == t["target"], "official version changed")
     verify(APP)
@@ -380,11 +388,14 @@ def install(t):
     )
     if active():
         report("waiting_for_exit", target=t["target"])
-        # Watch until the next 5-minute run, so quitting and reopening soon after still swaps.
-        for _ in range(140):
+        # Keep watching, so quitting and reopening soon after swaps at any time. A 5-minute watch
+        # missed every second run: launchd skips a run that is due while this one is still going.
+        for i in range(1, 10801):
             time.sleep(2)
             if not active():
                 break
+            if i % 30 == 0 and outdated(t):
+                return
         else:
             return
     tx = dict(old=APP.stat().st_ino, new=PENDING.stat().st_ino, ticket=t)
