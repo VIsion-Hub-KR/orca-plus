@@ -1,0 +1,229 @@
+diff --git a/src/renderer/src/components/tab-group/blank-terminal-click.ts b/src/renderer/src/components/tab-group/blank-terminal-click.ts
+index 881975f4a4787174ef568b796af26b74b0c27c54..a5dd93e71f9cdf2c998e4e2a1889891e5b7b7226 100644
+--- a/src/renderer/src/components/tab-group/blank-terminal-click.ts
++++ b/src/renderer/src/components/tab-group/blank-terminal-click.ts
+@@ -1,7 +1,7 @@
+ import type { Terminal } from '@xterm/xterm'
+ import { forEachVisibleInternalPane } from '@/lib/pane-manager/pane-manager-registry'
+ import { useAppStore } from '@/store/index'
+-import { toggleWidthAtLeaf } from './expand-selected-group'
++import { toggleWidthAtLeaf, type WidthStep } from './expand-selected-group'
+
+ type Hit = {
+   terminal: Terminal
+@@ -11,7 +11,6 @@ type Hit = {
+   x: number
+   y: number
+ }
+-const delay = 340
+
+ function emptyCell(terminal: Terminal, x: number, y: number): boolean {
+   const screen = terminal.element?.querySelector('.xterm-screen')
+@@ -103,41 +102,52 @@ function blankHit(e: MouseEvent): Hit | undefined {
+ export function installBlankTerminalClicks(): void {
+   let last: Hit | undefined
+   let down: Hit | undefined
+-  let count = 0
++  let second: WidthStep | undefined
+   let timer: number | undefined
+   function reset(): void {
+     window.clearTimeout(timer)
+     timer = undefined
+     down = last = undefined
+-    count = 0
+-  }
+-  function apply(hit: Hit, scale: 2 | 3): void {
+-    reset()
+-    if (hit.leaf.isConnected && hit.terminal.element?.isConnected && hit.leaf.offsetWidth > 0) {
+-      toggleWidthAtLeaf(hit.leaf, hit.worktreeId, hit.groupId, scale)
+-    }
++    second = undefined
+   }
+   const nearby = (hit: Hit, e: MouseEvent): boolean =>
+     Math.hypot(hit.x - e.clientX, hit.y - e.clientY) < 5
+   window.addEventListener(
+     'mousedown',
+     (e) => {
+-      const hit = blankHit(e)
++      // The second release may reflow text under the pointer. Keep the third press on the original blank hit.
++      const continuing =
++        last &&
++        nearby(last, e) &&
++        e.button === 0 &&
++        !e.ctrlKey &&
++        !e.metaKey &&
++        !e.altKey &&
++        !e.shiftKey
++      const third =
++        continuing &&
++        second &&
++        e.detail === 3 &&
++        e.target instanceof Element &&
++        e.target.closest('.xterm') &&
++        last?.terminal.element?.isConnected
++      const hit = third ? last : blankHit(e)
+       if (!hit) {
+         reset()
+         return
+       }
+       if (
+-        !last ||
+-        last.terminal !== hit.terminal ||
+-        last.leaf !== hit.leaf ||
+-        !nearby(last, e) ||
+-        e.detail <= 1
++        !third &&
++        (!continuing ||
++          e.detail !== 2 ||
++          second ||
++          last?.terminal !== hit.terminal ||
++          last?.leaf !== hit.leaf)
+       ) {
+         reset()
+       }
+       down = hit
+-      if (count > 0) {
++      if (last) {
+         window.clearTimeout(timer)
+         // Keep xterm's normal first press and all presses on text.
+         e.preventDefault()
+@@ -162,21 +172,38 @@ export function installBlankTerminalClicks(): void {
+       if (!hit) {
+         return
+       }
+-      if (!nearby(hit, e) || e.button !== 0 || blankHit(e)?.terminal !== hit.terminal) {
++      if (
++        !nearby(hit, e) ||
++        e.button !== 0 ||
++        e.metaKey ||
++        e.altKey ||
++        e.ctrlKey ||
++        e.shiftKey ||
++        !hit.leaf.isConnected ||
++        !hit.terminal.element?.isConnected ||
++        !hit.leaf.offsetWidth ||
++        (!second && blankHit(e)?.terminal !== hit.terminal)
++      ) {
+         reset()
+         return
+       }
+-      last = hit
+       down = undefined
+-      count++
+-      if (count === 3) {
+-        apply(hit, 3)
++      if (second) {
++        const step = second
++        reset()
++        toggleWidthAtLeaf(hit.leaf, hit.worktreeId, hit.groupId, 3, step)
+         return
+       }
+-      timer = window.setTimeout(
+-        count === 2 ? () => apply(hit, 2) : reset,
+-        count === 2 ? delay : 1000
+-      )
++      if (last) {
++        second = toggleWidthAtLeaf(hit.leaf, hit.worktreeId, hit.groupId, 2)
++        if (!second) {
++          reset()
++          return
++        }
++      }
++      last = hit
++      // Only expire the gesture. No layout work is deferred to a timer.
++      timer = window.setTimeout(reset, 1000)
+     },
+     true
+   )
+diff --git a/src/renderer/src/components/tab-group/expand-selected-group.ts b/src/renderer/src/components/tab-group/expand-selected-group.ts
+index 351a493845abfdbc76f6923d3627a1cf65b2c568..f99278d1eae24db791deb0daa1b284f5fa0099cd 100644
+--- a/src/renderer/src/components/tab-group/expand-selected-group.ts
++++ b/src/renderer/src/components/tab-group/expand-selected-group.ts
+@@ -51,12 +51,15 @@ export function toggleGroupWidth(
+   toggleWidthAtLeaf(leaf, worktreeId, groupId, 2)
+ }
+
++export type WidthStep = { base: Node; drawn: Node; initialScale: number }
++
+ export function toggleWidthAtLeaf(
+   leaf: HTMLElement,
+   worktreeId: string,
+   groupId: string,
+-  scale: 2 | 3
+-): void {
++  scale: 2 | 3,
++  second?: WidthStep
++): WidthStep | undefined {
+   const root = rootOf(leaf)
+   if (
+     !root ||
+@@ -65,7 +68,6 @@ export function toggleWidthAtLeaf(
+   ) {
+     return
+   }
+-  stopGroupMotion(leaf)
+   const splits = new Map<string, HTMLElement>([['', root]])
+   root
+     .querySelectorAll<HTMLElement>('[data-orca-group-split]')
+@@ -77,14 +79,30 @@ export function toggleWidthAtLeaf(
+     }
+   }
+   const width = root.getBoundingClientRect().width
++  // Retarget from the frame the user sees, even midway through the double-click animation.
++  const live = new Map<string, number>()
++  if (motion.get(root)?.some((a) => a.playState === 'running')) {
++    for (const [path, split] of splits) {
++      if (split.firstElementChild) {
++        live.set(path, Number.parseFloat(getComputedStyle(split.firstElementChild).flexGrow))
++      }
++    }
++  }
++  stopGroupMotion(leaf)
+   const last = expanded.get(root)
++  let step: WidthStep | undefined
+   const change = expandGroupThroughLayoutOwner(worktreeId, (current) => {
+     const saved =
+       last && last.worktreeId === worktreeId && sameGroupLayout(current, last.after)
+         ? last
+         : undefined
+-    const before = saved?.before ?? current
+-    if (saved?.groupId === groupId && saved.scale === scale) {
++    if (second && !sameGroupLayout(current, second.drawn)) {
++      return current
++    }
++    const before = second?.base ?? saved?.before ?? current
++    const initialScale = second?.initialScale ?? (saved?.groupId === groupId ? saved.scale : 1)
++    if (initialScale === scale) {
++      step = { base: before, drawn: before, initialScale }
+       expanded.delete(root)
+       return before
+     }
+@@ -92,11 +110,12 @@ export function toggleWidthAtLeaf(
+     if (after === before) {
+       return current
+     }
++    step = { base: before, drawn: after, initialScale }
+     expanded.set(root, { scale, worktreeId, groupId, before, after })
+     return after
+   })
+   if (!change || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+-    return
++    return step
+   }
+   const previous = new Map(
+     changedSplitRatios(change.after, change.before).map((r) => [r.path, r.ratio])
+@@ -114,7 +133,7 @@ export function toggleWidthAtLeaf(
+       if (!(el instanceof HTMLElement)) {
+         continue
+       }
+-      const start = previous.get(path) ?? 0.5
++      const start = live.get(path) ?? previous.get(path) ?? 0.5
+       animations.push(
+         el.animate(
+           [{ flexGrow: el === split.firstElementChild ? start : 1 - start }, { flexGrow: target }],
+@@ -124,4 +143,5 @@ export function toggleWidthAtLeaf(
+     }
+   }
+   motion.set(root, animations)
++  return step
+ }

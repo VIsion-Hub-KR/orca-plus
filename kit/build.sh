@@ -7,7 +7,7 @@ root=$PWD
 export ORCA_BACKGROUND_LAUNCH=1 CSC_IDENTITY_AUTO_DISCOVERY=false GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 # Compiled tools would otherwise carry this account's folder names.
 export RUSTFLAGS="--remap-path-prefix=$HOME=/home --remap-path-prefix=$root=/build"
-export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.31" CI=1
+export ORCA_LOCAL_BUILD_VERSION="$v-local.zoom.34" CI=1
 unset NODE_OPTIONS GH_TOKEN GITHUB_TOKEN
 step(){ echo "== $* $(date +%T)"; }
 # The official app supplies the remote-server parts, so its version has to match. Known before the long build.
@@ -24,7 +24,7 @@ git remote remove origin
 git switch -qc feat/local-widths
 # The patches fit this version as they are; on another one git merges them against it.
 base=1.4.324 base_commit=d785a30f152398afcc3be6f59f7c3c41b3a38d4c
-for name in layout-zoom plus-control finished-glow question-text windows-keys own-updates windows-id question-width question-scrollback dock-window; do
+for name in layout-zoom plus-control finished-glow question-text windows-keys own-updates windows-id question-width question-scrollback dock-window expand-width blank-click instant-width; do
   step "$name"
   if git apply --check "$kit/$name.patch"; then
     git apply --index "$kit/$name.patch"
@@ -52,7 +52,7 @@ swift test -j 3 --package-path native/computer-use-macos --filter 'OrcaPlusHostT
 git diff --check
 cp "$kit"/*.cjs "$kit"/*.ts "$root/"
 # Give a loaded Mac time to create the hidden test windows.
-sed -i '' 's/i<160/i<400/;s/55000/95000/;s/85000/125000/' "$root/overlap.cjs" "$root/multi-window.cjs" "$root/chords.cjs" "$root/cycle.cjs" "$root/finished.cjs" "$root/question.cjs" "$root/dock.cjs"
+sed -i '' 's/i<160/i<400/;s/55000/95000/;s/85000/125000/' "$root/overlap.cjs" "$root/multi-window.cjs" "$root/chords.cjs" "$root/cycle.cjs" "$root/finished.cjs" "$root/question.cjs" "$root/dock.cjs" "$root/expand.cjs" "$root/blank.cjs"
 step dependencies
 pnpm install --frozen-lockfile --ignore-scripts
 if [[ "$(bun --version)" == "$(cat config/.bun-version)" ]]; then
@@ -105,7 +105,7 @@ run_test(){
  done
  echo "$code" > "../$testname.code"
 }
-for group in "overlap multi-window chords" "cycle finished question" "dock"; do
+for group in "overlap multi-window chords" "cycle finished question" "dock expand blank"; do
  for testname in $group; do run_test "$testname" & done
  wait
  # A test app's terminal helpers outlive it; left running they fill the Mac's terminal limit.
@@ -119,7 +119,7 @@ while read -r p; do
   sleep 1
  done
 done < ../test-homes
-for testname in overlap multi-window chords cycle finished question dock; do
+for testname in overlap multi-window chords cycle finished question dock expand blank; do
  test "$(cat "../$testname.code")" = 0
  grep '^TEST_PASS ' "../$testname.log"
  if grep -q 'TEST_FAIL' "../$testname.log"; then exit 1; fi

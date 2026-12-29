@@ -3,11 +3,11 @@ title: "Orca+"
 scope: public
 sensitivity: public
 owner: Vision Hub
-summary: "공식 Orca에 칸 정리, 상태 불빛, 질문 띠, 질문 이동을 더한 Windows·macOS용 앱입니다."
+summary: "공식 Orca에 칸 정리와 확대, 상태 불빛, 질문 띠, 질문 이동을 더한 Windows·macOS용 앱입니다."
 tags: [Orca, Windows, macOS, Claude Code, Codex, Antigravity]
 created: "2026.12.25.(금) 오후 5:37"
-updated: "2026.12.28.(월) 오후 2:03"
-version: "zoom.31"
+updated: "2026.12.29.(화) 오후 4:53"
+version: "zoom.34"
 ---
 
 <callout>
@@ -23,19 +23,19 @@ version: "zoom.31"
 
 **3줄 요약**
 
-- Orca+는 공식 Orca에 13가지 기능을 더한 앱입니다. **[Windows용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324-windows.exe)** · **[맥용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324.dmg)**
-- 색으로 AI의 상태와 도구를 구분하고, 단축키로 칸과 질문 사이를 이동합니다.
+- Orca+는 공식 Orca에 14가지 기능을 더한 앱입니다. **[Windows용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.34/Orca%2B-1.4.324-windows.exe)** · **[맥용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.34/Orca%2B-1.4.324.dmg)**
+- 터미널 빈 곳을 두 번 클릭하면 한 칸이 2배로 넓어집니다. 세 번 클릭하면 3배로 넓어집니다.
 - 모든 변경은 Issue와 PR로 남깁니다. 현황판은 [#37](https://github.com/VIsion-Hub-KR/orca-plus/issues/37)입니다.
 </callout>
 
 ## 내려받기
 
-<a href="https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324-windows.exe"><img src="https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/button-windows.png" width="300" alt="Windows용 받기"></a> <a href="https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324.dmg"><img src="https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/button-mac.png" width="300" alt="맥용 받기"></a>
+<a href="https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.34/Orca%2B-1.4.324-windows.exe"><img src="https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/button-windows.png" width="300" alt="Windows용 받기"></a> <a href="https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.34/Orca%2B-1.4.324.dmg"><img src="https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-81/button-mac.png" width="300" alt="맥용 받기"></a>
 
 | 내 컴퓨터 | 받을 파일 | 필요한 것 |
 |---|---|---|
-| Windows | [Orca+-1.4.324-windows.exe](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324-windows.exe) | 64비트 Windows |
-| 맥 | [Orca+-1.4.324.dmg](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.30/Orca%2B-1.4.324.dmg) | Apple 칩(M1 이상), macOS 13.4 이상 |
+| Windows | [Orca+-1.4.324-windows.exe](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.34/Orca%2B-1.4.324-windows.exe) | 64비트 Windows |
+| 맥 | [Orca+-1.4.324.dmg](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.34/Orca%2B-1.4.324.dmg) | Apple 칩(M1 이상), macOS 13.4 이상 |
 
 공식 Orca를 쓰고 있었다면 먼저 닫으세요. 쓰던 대화와 로그인은 그대로 이어집니다.
 
@@ -81,6 +81,7 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 | 기능 | 하는 일 | 쓰는 법 | 판 | Issue | PR |
 |---|---|---|---|---|---|
 | **탭 그룹 너비 맞추기** | 좌우 칸을 모두 같은 너비로 | Ctrl+Alt+I<br>맥 ⌘⌥I | 이전 도구 | [#1](https://github.com/VIsion-Hub-KR/orca-plus/issues/1) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#39](https://github.com/VIsion-Hub-KR/orca-plus/pull/39) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
+| **한 칸만 넓히기** | 원래 폭의 2배 또는 3배로 늘리고 다시 복원 | 터미널 빈 곳을 두 번 또는 세 번 클릭 | zoom.34 | [#109](https://github.com/VIsion-Hub-KR/orca-plus/issues/109) | [#110](https://github.com/VIsion-Hub-KR/orca-plus/pull/110) |
 | **탭 그룹 높이 맞추기** | 위아래 칸을 모두 같은 높이로 | Ctrl+Alt+O<br>맥 ⌘⌥O | 이전 도구 | [#2](https://github.com/VIsion-Hub-KR/orca-plus/issues/2) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#40](https://github.com/VIsion-Hub-KR/orca-plus/pull/40) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
 | **옆 칸으로 넘어가기** | 누를 때마다 다음 칸, 마지막 다음은 첫 칸 | Alt+\` · Alt+Shift+\`<br>맥 Option+Tab · Option+Shift+Tab | zoom.8 | [#9](https://github.com/VIsion-Hub-KR/orca-plus/issues/9) | [#47](https://github.com/VIsion-Hub-KR/orca-plus/pull/47) |
 | **모든 터미널 확대·축소** | 가려진 탭과 다른 창까지 한 번에 같은 크기로 | Ctrl+Alt+= · − · 0<br>맥 ⌘⌥+ · − · 0 | zoom.6 | [#3](https://github.com/VIsion-Hub-KR/orca-plus/issues/3) [#4](https://github.com/VIsion-Hub-KR/orca-plus/issues/4) [#5](https://github.com/VIsion-Hub-KR/orca-plus/issues/5) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#41](https://github.com/VIsion-Hub-KR/orca-plus/pull/41) [#42](https://github.com/VIsion-Hub-KR/orca-plus/pull/42) [#43](https://github.com/VIsion-Hub-KR/orca-plus/pull/43) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
@@ -95,6 +96,23 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 | **Orca+ 안의 AI가 화면 제어** | 같은 앱에서 온 요청만 허용 | `orca computer` | zoom.8 | [#11](https://github.com/VIsion-Hub-KR/orca-plus/issues/11) | [#49](https://github.com/VIsion-Hub-KR/orca-plus/pull/49) |
 
 "판"은 그 기능을 제대로 쓸 수 있게 된 첫 버전입니다. 그 뒤에 고친 내용은 옆의 Issue와 PR에 있습니다.
+
+## 한 칸만 넓히는 방법
+
+터미널에서 글자가 없는 넓은 곳을 클릭하세요. 글자 위에서는 단어나 줄이 선택됩니다.
+
+| 동작 | 결과 |
+|---|---|
+| 두 번 클릭 | 두 번째 클릭을 놓자마자 폭이 2배로 늘어나기 시작합니다. |
+| 세 번 클릭 | 원래 폭의 3배까지 이어서 늘어납니다. |
+| 같은 횟수로 다시 클릭 | 넓히기 전의 배치로 돌아갑니다. |
+| 선택한 칸의 왼쪽이나 오른쪽 경계선을 한 번 클릭 | 폭을 2배로 늘립니다. 한 번 더 클릭하면 복원됩니다. |
+
+![다섯 칸 중 가운데 칸이 380px에서 761px, 1141px로 넓어집니다](https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-109/width.svg)
+
+가운데 칸은 양쪽으로 넓어집니다. 맨 왼쪽 칸은 오른쪽으로만, 맨 오른쪽 칸은 왼쪽으로만 넓어집니다. 옆 칸이 최소 폭에 도달하면 더 늘어나지 않습니다. 위아래로 쌓은 칸은 폭이 함께 바뀌고 높이는 유지됩니다.
+
+경계선을 끌면 원하는 폭으로 직접 조절할 수 있습니다. 모든 칸의 폭을 다시 맞추려면 Windows에서 **Ctrl+Alt+I**, 맥에서 **⌘⌥I**를 누르세요.
 
 ## 단축키
 
@@ -136,7 +154,7 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 
 ## 창을 여러 개 띄우는 방법
 
-맥에서 직접 빌드한 zoom.31부터 됩니다. 지금 받을 수 있는 설치 파일은 zoom.30이라 아직 들어 있지 않습니다.
+맥에서 Orca+가 맨 앞에 있을 때 독 아이콘을 클릭하세요. zoom.34 맥용 설치 파일에도 이 기능이 들어 있습니다.
 
 ![다른 앱을 쓰는 중에는 원래 창이 나오고, Orca+가 맨 앞일 때 클릭하면 새 창이 열립니다](https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-105/dock.png)
 
@@ -153,7 +171,7 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 
 1. 공식 Orca(`/Applications/Orca.app`)를 새 버전으로 업데이트합니다.
 2. 업데이트 도구가 새 소스에 패치를 얹고 빌드합니다.
-3. 숨긴 창에서 자동 시험 7종을 실행합니다. 하나라도 실패하면 지금 앱을 그대로 둡니다.
+3. 숨긴 창에서 자동 시험 9종을 실행합니다. 하나라도 실패하면 지금 앱을 그대로 둡니다.
 4. Orca+를 종료하면 새 판으로 교체합니다. 앱을 강제로 종료하지 않습니다.
 5. 10초쯤 기다렸다가 Orca+를 다시 엽니다. 이전 판은 하나 보관합니다.
 
@@ -166,6 +184,7 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 | 위치 | 내용 |
 |---|---|
 | `kit/layout-zoom.patch` | 칸 배치, 칸 이동, 전체 배율 |
+| `kit/expand-width.patch`, `kit/blank-click.patch`, `kit/instant-width.patch` | 경계선과 빈 곳을 클릭해 바로 확대하고 복원 |
 | `kit/finished-glow.patch` | 금빛과 파란 불빛 |
 | `kit/question-*.patch` | 질문 띠, 원 버튼, 질문 이동. 좁은 칸과 일반 화면 |
 | `kit/windows-*.patch` | Windows 단축키와 알림 이름 |
@@ -173,7 +192,7 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 | `kit/own-updates.patch` | 공식 업데이트가 Orca+를 덮어쓰지 않게 함 |
 | `kit/pack-win.mjs` | Windows 설치 파일 만들기. 맥 판과 같은 Electron을 넣고, 풀리지 않는 파일이 없는지 검사 |
 | `kit/plus-control.patch` | Orca+ 안의 화면 제어 |
-| `kit/*.cjs` | 자동 시험 7종, 화면이 죽지 않는지 보는 점검, 앱 포장 설정 |
+| `kit/*.cjs` | 자동 시험 9종, 화면이 죽지 않는지 보는 점검, 앱 포장 설정 |
 | `kit/electron.sh` | 화면이 죽는 Electron 판을 피함 |
 | `kit/sign.sh` | 모든 판을 같은 인증서로 서명 |
 | `kit/build.sh` | 공식 소스를 받아 패치, 빌드, 시험, 포장 |
@@ -280,6 +299,7 @@ bash ../orca-plus/kit/sign.sh setup
 | 2026-12-28 | 1.4.324 · zoom.30 | zoom.30 설치 파일 공개하고 받기 링크 바꾸기 | 문서 | [#103](https://github.com/VIsion-Hub-KR/orca-plus/issues/103) | [#104](https://github.com/VIsion-Hub-KR/orca-plus/pull/104) |
 | 2026-12-28 | 1.4.324 · zoom.31 | 독 아이콘을 클릭하면 새 창 열기 (맥) | 기능 | [#105](https://github.com/VIsion-Hub-KR/orca-plus/issues/105) | [#106](https://github.com/VIsion-Hub-KR/orca-plus/pull/106) |
 | 2026-12-28 | 1.4.324 · zoom.31 | 껐다 켜도 새 판으로 바뀌지 않을 때가 있음 | 버그 | [#107](https://github.com/VIsion-Hub-KR/orca-plus/issues/107) | [#108](https://github.com/VIsion-Hub-KR/orca-plus/pull/108) |
+| 2026-12-29 | 1.4.324 · zoom.34 | 터미널 빈 곳을 클릭해 한 칸만 바로 2배·3배로 넓히기 | 기능 | [#109](https://github.com/VIsion-Hub-KR/orca-plus/issues/109) | [#110](https://github.com/VIsion-Hub-KR/orca-plus/pull/110) |
 
 zoom.27까지는 색이 반대였습니다. 위 기록의 색 이름은 그때의 색입니다.
 
@@ -291,6 +311,15 @@ zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. 
 - Orca+는 Vision Hub가 따로 만든 비공식 변경판입니다. Lovecast Inc., Anthropic, OpenAI, Google과 관계가 없습니다.
 
 ## 작업로그
+
+<toggle>
+
+**zoom.34 · 2026.12.29.(화) · 한 칸만 넓히기**
+
+- 클릭 횟수에 따른 확대와 복원 방법을 그림과 함께 넣었습니다.
+- Windows와 맥의 받기 링크를 zoom.34로 바꿨습니다.
+- 맥 독 아이콘으로 새 창을 여는 방법과 자동 시험 9종을 반영했습니다.
+</toggle>
 
 <toggle>
 
