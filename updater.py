@@ -29,7 +29,7 @@ TICKET = ROOT / "candidate.json"
 RECEIPT = ROOT / "installed.json"
 LABEL = "com.visionhub.orca-widths-updater"
 REQ = 'anchor apple generic and identifier "com.stablyai.orca" and certificate leaf[subject.OU] = "6CX3WHS9HZ"'
-SUFFIX = "-local.zoom.31"
+SUFFIX = "-local.zoom.34"
 
 
 def need(ok, detail):
@@ -174,6 +174,8 @@ def verify(app, ticket=None):
         need(b.count(b"ui:openTerminalInNewWindow") >= 2, "missing Dock window")
         out = res / "app.asar.unpacked/out"
         need(window_has(out, b"orca-plus-finished-pane-glow"), "missing finished glow")
+        need(window_has(out, b".xterm-decoration, .xterm-cursor-pointer, .orca-plus-question-layer"), "missing blank click")
+        need(window_has(out, b"data-orca-expand-leaf"), "missing group expansion")
         need(window_has(out, b"orca-plus-question-pinned"), "missing question text")
     if ticket:
         need(
@@ -221,7 +223,7 @@ def swap(a, b):
 
 def tests(work):
     data = {}
-    for name in ["overlap", "multi-window", "chords", "cycle", "finished", "question", "dock"]:
+    for name in ["overlap", "multi-window", "chords", "cycle", "finished", "question", "dock", "expand", "blank"]:
         log = (work / (name + ".log")).read_text(errors="replace")
         lines = [x[10:] for x in log.splitlines() if x.startswith("TEST_PASS ")]
         need("TEST_FAIL" not in log and len(lines) == 1, "missing fixture result")
@@ -255,6 +257,21 @@ def tests(work):
     k = data["dock"]
     need(k["windows"] == 4 and all(k[x] for x in (
         "keepsFront", "runs", "returning", "elsewhere", "minimized", "noWorkspace", "fromNew", "closing")), "Dock window check failed")
+    e = data["expand"]
+    need(len(e["before"]) == len(e["after"]) == 5
+         and abs(e["before"][2]*2-e["after"][2]) <= 4
+         and all(e[key] is True for key in (
+           "restore","switching","focus","edges","drag","equalize","unrelated")), "group expansion check failed")
+    b = data["blank"]
+    need(b["immediate"] == 23 and len(b["starts"]) == 6 and all(
+        isinstance(ms, (float, int)) and ms >= 0 for ms in b["starts"]
+    ), "delayed blank click")
+    expected = [b["before"][i]*scale for i in [2, 0, 4] for scale in [2, 3]]
+    need(len(b["measured"]) == 6 and all(
+        abs(actual-target) <= 5 for actual,target in zip(b["measured"],expected,strict=True)
+    ) and all(b[key] is True for key in (
+        "word", "line", "wide", "space", "edges", "restore", "switching"
+    )), "blank terminal click check failed")
     return data
 
 
@@ -300,7 +317,7 @@ def build(target):
                         os.killpg(p.pid, signal.SIGKILL)
                         p.wait()
                 raise
-        for name in ["overlap.log", "multi-window.log", "chords.log", "cycle.log", "finished.log", "question.log", "dock.log"]:
+        for name in ["overlap.log", "multi-window.log", "chords.log", "cycle.log", "finished.log", "question.log", "dock.log", "expand.log", "blank.log"]:
             if (w / name).exists():
                 shutil.copyfile(w / name, ROOT / name)
         need(result == 0, "build/test failed, see build.log")

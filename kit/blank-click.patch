@@ -1,0 +1,293 @@
+diff --git a/src/renderer/src/components/tab-group/blank-terminal-click.ts b/src/renderer/src/components/tab-group/blank-terminal-click.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..881975f4a4787174ef568b796af26b74b0c27c54
+--- /dev/null
++++ b/src/renderer/src/components/tab-group/blank-terminal-click.ts
+@@ -0,0 +1,187 @@
++import type { Terminal } from '@xterm/xterm'
++import { forEachVisibleInternalPane } from '@/lib/pane-manager/pane-manager-registry'
++import { useAppStore } from '@/store/index'
++import { toggleWidthAtLeaf } from './expand-selected-group'
++
++type Hit = {
++  terminal: Terminal
++  leaf: HTMLElement
++  worktreeId: string
++  groupId: string
++  x: number
++  y: number
++}
++const delay = 340
++
++function emptyCell(terminal: Terminal, x: number, y: number): boolean {
++  const screen = terminal.element?.querySelector('.xterm-screen')
++  if (!screen) {
++    return false
++  }
++  const r = screen.getBoundingClientRect()
++  if (x < r.left || y < r.top || x >= r.right || y >= r.bottom) {
++    return false
++  }
++  const col = Math.floor(((x - r.left) * terminal.cols) / r.width)
++  const row = Math.floor(((y - r.top) * terminal.rows) / r.height)
++  const buffer = terminal.buffer.active
++  const line = buffer.getLine(buffer.viewportY + row)
++  const cell = line?.getCell(col)
++  // A wide character's second cell has empty text but belongs to the character.
++  if (!line || !cell || cell.getWidth() === 0 || cell.getChars().trim()) {
++    return false
++  }
++  // A word separator in a sentence is still text.
++  const blank = (i: number): boolean => {
++    if (i < 0 || i >= terminal.cols) {
++      return true
++    }
++    const c = line.getCell(i)
++    return !!c && c.getWidth() !== 0 && !c.getChars().trim()
++  }
++  return blank(col - 1) || blank(col + 1)
++}
++
++function blankHit(e: MouseEvent): Hit | undefined {
++  if (
++    e.button !== 0 ||
++    e.metaKey ||
++    e.ctrlKey ||
++    e.altKey ||
++    e.shiftKey ||
++    !(e.target instanceof Element)
++  ) {
++    return
++  }
++  const root = e.target.closest<HTMLElement>('.xterm')
++  const id = root?.closest<HTMLElement>('.terminal-pane-root[data-terminal-tab-id]')?.dataset
++    .terminalTabId
++  if (
++    !root ||
++    !id ||
++    e.target.closest(
++      'button, a, [role="button"], .xterm-decoration, .xterm-cursor-pointer, .orca-plus-question-layer'
++    )
++  ) {
++    return
++  }
++  const state = useAppStore.getState()
++  const worktreeId = state.activeWorktreeId
++  if (!worktreeId || state.layoutByWorktree[worktreeId]?.type !== 'split') {
++    return
++  }
++  const tab = state.unifiedTabsByWorktree[worktreeId]?.find(
++    (t) => t.contentType === 'terminal' && t.entityId === id
++  )
++  if (!tab) {
++    return
++  }
++  const x = e.clientX,
++    y = e.clientY
++  const leaf = Array.from(
++    document.querySelectorAll<HTMLElement>(`[data-orca-expand-leaf="${CSS.escape(tab.groupId)}"]`)
++  ).find((el) => {
++    const r = el.getBoundingClientRect()
++    return x >= r.left && x < r.right && y >= r.top && y < r.bottom
++  })
++  if (!leaf) {
++    return
++  }
++  let result: Hit | undefined
++  forEachVisibleInternalPane(({ terminal }) => {
++    if (terminal.element !== root) {
++      return
++    }
++    if (emptyCell(terminal, x, y)) {
++      result = { terminal, leaf, worktreeId, groupId: tab.groupId, x, y }
++    }
++    return true
++  })
++  return result
++}
++
++export function installBlankTerminalClicks(): void {
++  let last: Hit | undefined
++  let down: Hit | undefined
++  let count = 0
++  let timer: number | undefined
++  function reset(): void {
++    window.clearTimeout(timer)
++    timer = undefined
++    down = last = undefined
++    count = 0
++  }
++  function apply(hit: Hit, scale: 2 | 3): void {
++    reset()
++    if (hit.leaf.isConnected && hit.terminal.element?.isConnected && hit.leaf.offsetWidth > 0) {
++      toggleWidthAtLeaf(hit.leaf, hit.worktreeId, hit.groupId, scale)
++    }
++  }
++  const nearby = (hit: Hit, e: MouseEvent): boolean =>
++    Math.hypot(hit.x - e.clientX, hit.y - e.clientY) < 5
++  window.addEventListener(
++    'mousedown',
++    (e) => {
++      const hit = blankHit(e)
++      if (!hit) {
++        reset()
++        return
++      }
++      if (
++        !last ||
++        last.terminal !== hit.terminal ||
++        last.leaf !== hit.leaf ||
++        !nearby(last, e) ||
++        e.detail <= 1
++      ) {
++        reset()
++      }
++      down = hit
++      if (count > 0) {
++        window.clearTimeout(timer)
++        // Keep xterm's normal first press and all presses on text.
++        e.preventDefault()
++        e.stopPropagation()
++      }
++    },
++    true
++  )
++  window.addEventListener(
++    'mousemove',
++    (e) => {
++      if (down && !nearby(down, e)) {
++        reset()
++      }
++    },
++    true
++  )
++  window.addEventListener(
++    'mouseup',
++    (e) => {
++      const hit = down
++      if (!hit) {
++        return
++      }
++      if (!nearby(hit, e) || e.button !== 0 || blankHit(e)?.terminal !== hit.terminal) {
++        reset()
++        return
++      }
++      last = hit
++      down = undefined
++      count++
++      if (count === 3) {
++        apply(hit, 3)
++        return
++      }
++      timer = window.setTimeout(
++        count === 2 ? () => apply(hit, 2) : reset,
++        count === 2 ? delay : 1000
++      )
++    },
++    true
++  )
++  window.addEventListener('blur', reset)
++  for (const type of ['pointercancel', 'keydown', 'wheel', 'dragstart', 'visibilitychange']) {
++    window.addEventListener(type, reset, true)
++  }
++}
+diff --git a/src/renderer/src/components/tab-group/expand-selected-group.ts b/src/renderer/src/components/tab-group/expand-selected-group.ts
+index 16f95fa3d4b05b6acaf907d3827e23d66f1cf42a..351a493845abfdbc76f6923d3627a1cf65b2c568 100644
+--- a/src/renderer/src/components/tab-group/expand-selected-group.ts
++++ b/src/renderer/src/components/tab-group/expand-selected-group.ts
+@@ -7,7 +7,7 @@ import {
+ } from '../../../../shared/workspace-layout/tab-groups/expand-group-width'
+ import { changedSplitRatios } from '../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
+
+-type Expansion = { worktreeId: string; groupId: string; before: Node; after: Node }
++type Expansion = { scale: 2 | 3; worktreeId: string; groupId: string; before: Node; after: Node }
+ const expanded = new WeakMap<HTMLElement, Expansion>()
+ const motion = new WeakMap<HTMLElement, Animation[]>()
+ const rootOf = (handle: HTMLElement): HTMLElement | null =>
+@@ -48,6 +48,24 @@ export function toggleGroupWidth(
+     return
+   }
+
++  toggleWidthAtLeaf(leaf, worktreeId, groupId, 2)
++}
++
++export function toggleWidthAtLeaf(
++  leaf: HTMLElement,
++  worktreeId: string,
++  groupId: string,
++  scale: 2 | 3
++): void {
++  const root = rootOf(leaf)
++  if (
++    !root ||
++    leaf.dataset.orcaExpandLeaf !== groupId ||
++    !isGroupFocusedInStore(worktreeId, groupId)
++  ) {
++    return
++  }
++  stopGroupMotion(leaf)
+   const splits = new Map<string, HTMLElement>([['', root]])
+   root
+     .querySelectorAll<HTMLElement>('[data-orca-group-split]')
+@@ -66,15 +84,15 @@ export function toggleGroupWidth(
+         ? last
+         : undefined
+     const before = saved?.before ?? current
+-    if (saved?.groupId === groupId) {
++    if (saved?.groupId === groupId && saved.scale === scale) {
+       expanded.delete(root)
+       return before
+     }
+-    const after = expandGroupWidth(before, groupId, width, floors)
++    const after = expandGroupWidth(before, groupId, width, floors, scale)
+     if (after === before) {
+       return current
+     }
+-    expanded.set(root, { worktreeId, groupId, before, after })
++    expanded.set(root, { scale, worktreeId, groupId, before, after })
+     return after
+   })
+   if (!change || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+diff --git a/src/renderer/src/main.tsx b/src/renderer/src/main.tsx
+index 1c5a42dffacfa9111d17f8da185a45d731f79a1e..c8b00fde4dc3e93a81fb4834576a6d05a5c8e573 100644
+--- a/src/renderer/src/main.tsx
++++ b/src/renderer/src/main.tsx
+@@ -19,6 +19,7 @@ import { installRelayedWslHostStatuses } from './runtime/hosts/relayed-wsl-hosts
+ import { installAppKeyboardRouter } from './lib/keyboard/app-keyboard-router'
+ import { installOwnerNoticeSound } from './attention/owner-notice-sound'
+ import { installRunningPaneGlow } from './attention/finished-pane-glow'
++import { installBlankTerminalClicks } from './components/tab-group/blank-terminal-click'
+ import { installPaneQuestionText } from './attention/pane-question-text'
+ import { I18nProvider } from './i18n/I18nProvider'
+ import { useTranslate } from './i18n/use-translate'
+@@ -49,6 +50,7 @@ installAppKeyboardRouter()
+ installOwnerNoticeSound()
+ installRunningPaneGlow()
+ installPaneQuestionText()
++installBlankTerminalClicks()
+ installAutomationHostDiagnostic()
+ // Track from startup: a browser page can take focus before the lazy terminal chunk mounts.
+ trackPageFocusLossForTerminalIme()
+diff --git a/src/shared/workspace-layout/tab-groups/expand-group-width.ts b/src/shared/workspace-layout/tab-groups/expand-group-width.ts
+index c210672f956bbf037bcbce32ecfbccbe5fa2a415..72572956f865764013d483d14126cab113a8e997 100644
+--- a/src/shared/workspace-layout/tab-groups/expand-group-width.ts
++++ b/src/shared/workspace-layout/tab-groups/expand-group-width.ts
+@@ -50,7 +50,8 @@ export function expandGroupWidth(
+   root: Node,
+   groupId: string,
+   width: number,
+-  floors: ReadonlyMap<string, number>
++  floors: ReadonlyMap<string, number>,
++  scale: 2 | 3 = 2
+ ): Node {
+   const steps: Step[] = []
+   function trace(node: Node, path: string, w: number): number | undefined {
+@@ -102,7 +103,7 @@ export function expandGroupWidth(
+   const capacity = (side: Step[]): number => side.reduce((sum, s) => sum + s.available, 0)
+   const l = capacity(left),
+     r = capacity(right)
+-  const gain = Math.min(current, l + r)
++  const gain = Math.min(current * (scale - 1), l + r)
+   if (gain < 1) {
+     return root
+   }

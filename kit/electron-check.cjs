@@ -13,8 +13,8 @@ const all = [0, 1, 2].map(() => {
 });
 all.forEach(read); document.body.style.fontSize = '14px'; all.forEach(read); document.title = 'survived';
 </script></body>`
-const end = (code, text) => { console.log(text, process.versions.electron); fs.rmSync(home, { recursive: true, force: true }); app.exit(code) }
-setTimeout(() => end(3, 'ELECTRON_FAIL no answer'), 60000)
+const end = (code, text) => { clearTimeout(watchdog); console.log(text, process.versions.electron); fs.rmSync(home, { recursive: true, force: true }); app.exit(code) }
+const watchdog = setTimeout(() => end(3, 'ELECTRON_FAIL no answer'), 60000)
 app.whenReady().then(async () => {
   const window = new BrowserWindow({ show: false })
   window.webContents.on('render-process-gone', (_event, detail) => end(1, 'ELECTRON_FAIL ' + detail.reason))

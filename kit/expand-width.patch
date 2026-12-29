@@ -1,0 +1,463 @@
+diff --git a/src/renderer/src/components/pane-resize/PaneSplitResizeHandle.tsx b/src/renderer/src/components/pane-resize/PaneSplitResizeHandle.tsx
+index 95cd68839789acf80f4b8a4b22f8e518ce003b15..9cf14957ef6d92fcfd0a0ad7ad3f8d64f2475f27 100644
+--- a/src/renderer/src/components/pane-resize/PaneSplitResizeHandle.tsx
++++ b/src/renderer/src/components/pane-resize/PaneSplitResizeHandle.tsx
+@@ -152,6 +152,7 @@ export function ResizeHandle({
+   avoidTabRows = false,
+   secondPaneMinWidth,
+   layoutKey,
++  onSeamClick,
+   onResizeStart,
+   onResizeEnd,
+   onRatioChange
+@@ -167,7 +168,8 @@ export function ResizeHandle({
+   secondPaneMinWidth?: number
+   /** Changes when the layout beside the seam changes, so tab rows are found again. */
+   layoutKey?: unknown
+-  onResizeStart: () => void
++  onSeamClick?: (handle: HTMLElement, y: number) => void
++  onResizeStart: (handle: HTMLElement) => void
+   onResizeEnd?: () => void
+   onRatioChange: (ratio: number) => void
+ }): React.JSX.Element {
+@@ -205,7 +207,19 @@ export function ResizeHandle({
+       if (!firstPane || !secondPane) {
+         return
+       }
+-      onResizeStart()
++      onResizeStart(handle)
++      const canClick =
++        onSeamClick &&
++        event.button === 0 &&
++        event.isPrimary &&
++        event.pointerType === 'mouse' &&
++        !event.ctrlKey &&
++        !event.metaKey &&
++        !event.shiftKey &&
++        !event.altKey
++      const moved = (e: PointerEvent): boolean =>
++        Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) >= 4
++      let clickPending = Boolean(canClick)
+       setDragging(true)
+       handle.setPointerCapture(event.pointerId)
+       // Why: a guest page under the first move takes the gesture before capture activates; keep guests click-through.
+@@ -259,6 +273,10 @@ export function ResizeHandle({
+           cleanup()
+           return
+         }
++        if (clickPending && !moved(moveEvent)) {
++          return
++        }
++        clickPending = false
+         followPointer(moveEvent)
+       }
+
+@@ -300,10 +318,14 @@ export function ResizeHandle({
+           return
+         }
+         // Why: the layout may have shifted since the last move; commit where the pointer actually released.
+-        if (draggedRatio !== null) {
++        const click = clickPending && !moved(upEvent) && upEvent.button === 0
++        if (draggedRatio !== null || (clickPending && moved(upEvent))) {
+           followPointer(upEvent)
+         }
+         cleanup()
++        if (click && handle.isConnected) {
++          onSeamClick?.(handle, upEvent.clientY)
++        }
+       }
+
+       const onPointerCancel = (cancelEvent: PointerEvent): void => {
+@@ -341,7 +363,7 @@ export function ResizeHandle({
+       window.addEventListener('pointerdown', onNextPointerDown, true)
+       activeResizeCleanupRef.current = cleanup
+     },
+-    [isHorizontal, onRatioChange, onResizeStart, onResizeEnd, secondPaneMinWidth]
++    [isHorizontal, onRatioChange, onSeamClick, onResizeStart, onResizeEnd, secondPaneMinWidth]
+   )
+
+   const onKeyDown = useCallback(
+diff --git a/src/renderer/src/components/tab-group/TabGroupSplitNodeTree.tsx b/src/renderer/src/components/tab-group/TabGroupSplitNodeTree.tsx
+index 5d85426706743c7ce0ed1f71d66532498ea941d8..d4764c4430b70b86925b3dafae9f9b0d7ef0e520 100644
+--- a/src/renderer/src/components/tab-group/TabGroupSplitNodeTree.tsx
++++ b/src/renderer/src/components/tab-group/TabGroupSplitNodeTree.tsx
+@@ -1,4 +1,5 @@
+ import type { TabGroupLayoutNode } from '../../../../shared/workspace-layout/tab-groups/tab-types'
++import { stopGroupMotion, toggleGroupWidth } from './expand-selected-group'
+ import TabGroupPanel from './TabGroupPanel'
+ import {
+   ALL_OUTER_EDGES,
+@@ -83,9 +84,15 @@ function SplitNode({
+   return (
+     <div
+       className="flex flex-1 min-w-0 min-h-0 overflow-hidden"
++      data-orca-group-split={nodePath}
++      data-orca-peer-min={secondPaneMinWidth}
+       style={{ flexDirection: isHorizontal ? 'row' : 'column' }}
+     >
+-      <div className="flex min-w-0 min-h-0 overflow-hidden" style={{ flex: `${ratio} 1 0%` }}>
++      <div
++        data-orca-expand-leaf={node.first.type === 'leaf' ? node.first.groupId : undefined}
++        className="flex min-w-0 min-h-0 overflow-hidden"
++        style={{ flex: `${ratio} 1 0%` }}
++      >
+         <SplitNode
+           node={node.first}
+           nodePath={nodePath.length > 0 ? `${nodePath}.first` : 'first'}
+@@ -110,12 +117,21 @@ function SplitNode({
+         avoidTabRows={isHorizontal && isWorktreeActive}
+         secondPaneMinWidth={secondPaneMinWidth}
+         layoutKey={node.second}
+-        onResizeStart={() => recordFeatureInteraction('terminal-panes')}
++        onResizeStart={(handle) => {
++          stopGroupMotion(handle)
++          recordFeatureInteraction('terminal-panes')
++        }}
++        onSeamClick={
++          isHorizontal && isWorktreeActive && !isTabDragActive && focusedGroupId
++            ? (handle, y) => toggleGroupWidth(handle, y, worktreeId, focusedGroupId)
++            : undefined
++        }
+         onRatioChange={(nextRatio) =>
+           setGroupRatioThroughLayoutOwner(worktreeId, nodePath, nextRatio)
+         }
+       />
+       <div
++        data-orca-expand-leaf={node.second.type === 'leaf' ? node.second.groupId : undefined}
+         className="flex min-w-0 min-h-0 overflow-hidden"
+         style={{
+           flex: `${1 - ratio} 1 0%`,
+diff --git a/src/renderer/src/components/tab-group/expand-selected-group.ts b/src/renderer/src/components/tab-group/expand-selected-group.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..16f95fa3d4b05b6acaf907d3827e23d66f1cf42a
+--- /dev/null
++++ b/src/renderer/src/components/tab-group/expand-selected-group.ts
+@@ -0,0 +1,109 @@
++import { expandGroupThroughLayoutOwner } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
++import { isGroupFocusedInStore } from './panel/is-group-focused-in-store'
++import type { TabGroupLayoutNode as Node } from '../../../../shared/workspace-layout/tab-groups/tab-types'
++import {
++  expandGroupWidth,
++  sameGroupLayout
++} from '../../../../shared/workspace-layout/tab-groups/expand-group-width'
++import { changedSplitRatios } from '../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
++
++type Expansion = { worktreeId: string; groupId: string; before: Node; after: Node }
++const expanded = new WeakMap<HTMLElement, Expansion>()
++const motion = new WeakMap<HTMLElement, Animation[]>()
++const rootOf = (handle: HTMLElement): HTMLElement | null =>
++  handle.closest<HTMLElement>('[data-orca-group-split=""]')
++
++export function stopGroupMotion(handle: HTMLElement): void {
++  const root = rootOf(handle)
++  if (!root) {
++    return
++  }
++  motion.get(root)?.forEach((a) => a.cancel())
++  motion.delete(root)
++}
++
++export function toggleGroupWidth(
++  handle: HTMLElement,
++  y: number,
++  worktreeId: string,
++  groupId: string
++): void {
++  const root = rootOf(handle)
++  if (!root || !isGroupFocusedInStore(worktreeId, groupId)) {
++    return
++  }
++  const leaf = Array.from(root.querySelectorAll<HTMLElement>('[data-orca-expand-leaf]')).find(
++    (el) => el.dataset.orcaExpandLeaf === groupId
++  )
++  if (!leaf) {
++    return
++  }
++  const box = leaf.getBoundingClientRect()
++  const seam = handle.getBoundingClientRect()
++  if (
++    y < box.top ||
++    y > box.bottom ||
++    Math.min(Math.abs(box.right - seam.left), Math.abs(box.left - seam.right)) > 1
++  ) {
++    return
++  }
++
++  const splits = new Map<string, HTMLElement>([['', root]])
++  root
++    .querySelectorAll<HTMLElement>('[data-orca-group-split]')
++    .forEach((el) => splits.set(el.dataset.orcaGroupSplit!, el))
++  const floors = new Map<string, number>()
++  for (const [path, el] of splits) {
++    if (el.dataset.orcaPeerMin) {
++      floors.set(path, Number(el.dataset.orcaPeerMin))
++    }
++  }
++  const width = root.getBoundingClientRect().width
++  const last = expanded.get(root)
++  const change = expandGroupThroughLayoutOwner(worktreeId, (current) => {
++    const saved =
++      last && last.worktreeId === worktreeId && sameGroupLayout(current, last.after)
++        ? last
++        : undefined
++    const before = saved?.before ?? current
++    if (saved?.groupId === groupId) {
++      expanded.delete(root)
++      return before
++    }
++    const after = expandGroupWidth(before, groupId, width, floors)
++    if (after === before) {
++      return current
++    }
++    expanded.set(root, { worktreeId, groupId, before, after })
++    return after
++  })
++  if (!change || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
++    return
++  }
++  const previous = new Map(
++    changedSplitRatios(change.after, change.before).map((r) => [r.path, r.ratio])
++  )
++  const animations: Animation[] = []
++  for (const { path, ratio } of changedSplitRatios(change.before, change.after)) {
++    const split = splits.get(path)
++    if (!split) {
++      continue
++    }
++    for (const [el, target] of [
++      [split.firstElementChild, ratio],
++      [split.lastElementChild, 1 - ratio]
++    ] as const) {
++      if (!(el instanceof HTMLElement)) {
++        continue
++      }
++      const start = previous.get(path) ?? 0.5
++      animations.push(
++        el.animate(
++          [{ flexGrow: el === split.firstElementChild ? start : 1 - start }, { flexGrow: target }],
++          { duration: 180, easing: 'ease-out' }
++        )
++      )
++    }
++  }
++  motion.set(root, animations)
++}
+diff --git a/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts b/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts
+index 8e8a9fbe3b8339e5a93ddfc7608cb2c7214e54fb..cf5ff768f8eb5f18bb5b9c7cdd56ccd25a9597e5 100644
+--- a/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts
++++ b/src/renderer/src/runtime/workspace-layout/commands/tab-group-layout-owner-commands.ts
+@@ -1,5 +1,6 @@
+ // Main frames/reconnect snapshots draw moves and select them unless selection changed; divider ratios persist on release.
+
++import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+ import { useAppStore } from '@/store/index'
+ import type { TabSplitDirection } from '@/store/slices/tabs/tabs-slice-contract'
+ import { sendLayoutCommandToOwner } from '@/runtime/workspace-layout/commands/layout-owner-command'
+@@ -227,6 +228,21 @@ export function equalizeGroupSizesThroughLayoutOwner(
+   }
+ }
+
++export function expandGroupThroughLayoutOwner(
++  worktreeId: string,
++  update: (current: TabGroupLayoutNode) => TabGroupLayoutNode
++): { before: TabGroupLayoutNode; after: TabGroupLayoutNode } | undefined {
++  const state = useAppStore.getState()
++  const before = state.layoutByWorktree[worktreeId]
++  state.resizeGroupWidths(worktreeId, update)
++  const after = useAppStore.getState().layoutByWorktree[worktreeId]
++  if (!before || !after || before === after) {
++    return
++  }
++  persistDrawnGroupRatios(worktreeId, changedSplitRatios(before, after))
++  return { before, after }
++}
++
+ function persistDrawnGroupRatios(worktreeId: string, ratios: SplitRatioIntent[]): void {
+   const keep = (): void => {}
+   sendLayoutCommandToOwner(
+diff --git a/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts b/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts
+index 56bcc67c6aba2c6b2e428b4bec76f3abe34c176b..ba558dbc0d7d55e9e5da67c1c33b62d86ca14bed 100644
+--- a/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts
++++ b/src/renderer/src/store/slices/tabs/tabs-slice-contract.ts
+@@ -186,6 +186,10 @@ export type TabsSlice = {
+     }
+   ) => boolean
+   setTabGroupSplitRatio: (worktreeId: string, nodePath: string, ratio: number) => void
++  resizeGroupWidths: (
++    worktreeId: string,
++    update: (current: TabGroupLayoutNode) => TabGroupLayoutNode
++  ) => void
+   equalizeTabGroupSizes: (worktreeId: string, direction: 'horizontal' | 'vertical') => void
+   /** Selects the hovered tab while a drag is in flight; restored from the drag-start snapshot. */
+   previewDragActiveTab: (args: {
+diff --git a/src/renderer/src/store/slices/tabs/tabs-split-ratio-actions.ts b/src/renderer/src/store/slices/tabs/tabs-split-ratio-actions.ts
+index d0a4d1699a84e9abdd5099d37a5c1cdd12d3a70a..42fc46922b5fe5f8e8fa0e3aafe3221cd43a7dd3 100644
+--- a/src/renderer/src/store/slices/tabs/tabs-split-ratio-actions.ts
++++ b/src/renderer/src/store/slices/tabs/tabs-split-ratio-actions.ts
+@@ -9,7 +9,7 @@ import type { AppStoreSet } from '../../types'
+
+ export function createTabsSplitRatioActions(
+   set: AppStoreSet
+-): Pick<TabsSlice, 'setTabGroupSplitRatio' | 'equalizeTabGroupSizes'> {
++): Pick<TabsSlice, 'setTabGroupSplitRatio' | 'equalizeTabGroupSizes' | 'resizeGroupWidths'> {
+   const updateLayout = (
+     worktreeId: string,
+     update: (layout: TabGroupLayoutNode) => TabGroupLayoutNode
+@@ -25,6 +25,7 @@ export function createTabsSplitRatioActions(
+   }
+
+   return {
++    resizeGroupWidths: updateLayout,
+     equalizeTabGroupSizes: (worktreeId, direction) =>
+       updateLayout(worktreeId, (layout) => equalizeTabGroupSizes(layout, direction)),
+     setTabGroupSplitRatio: (worktreeId, nodePath, ratio) => {
+diff --git a/src/shared/workspace-layout/tab-groups/expand-group-width.ts b/src/shared/workspace-layout/tab-groups/expand-group-width.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c210672f956bbf037bcbce32ecfbccbe5fa2a415
+--- /dev/null
++++ b/src/shared/workspace-layout/tab-groups/expand-group-width.ts
+@@ -0,0 +1,144 @@
++import type { TabGroupLayoutNode as Node } from './tab-types'
++
++type Split = Extract<Node, { type: 'split' }>
++type Step = {
++  node: Split
++  child: 'first' | 'second'
++  width: number
++  peerWidth: number
++  available: number
++  take: number
++}
++const childPath = (path: string, child: string): string => (path ? `${path}.${child}` : child)
++
++function singleColumn(node: Node): boolean {
++  return (
++    node.type === 'leaf' ||
++    (node.direction === 'vertical' && singleColumn(node.first) && singleColumn(node.second))
++  )
++}
++
++// Preserve ratios inside a neighbour. A stacked neighbour must fit both rows.
++function minimum(node: Node, path: string, floors: ReadonlyMap<string, number>): number {
++  if (node.type === 'leaf') {
++    return 96
++  }
++  const a = minimum(node.first, childPath(path, 'first'), floors)
++  const b = minimum(node.second, childPath(path, 'second'), floors)
++  if (node.direction === 'vertical') {
++    return Math.max(a, b)
++  }
++  const r = node.ratio ?? 0.5
++  return 1 + Math.max(a / r, Math.max(b, floors.get(path) ?? 0) / (1 - r))
++}
++
++function distribute(steps: Step[], amount: number): void {
++  let pool = steps
++  while (amount > 0.001 && pool.length) {
++    const total = pool.reduce((sum, s) => sum + s.peerWidth, 0)
++    const scale = amount / total
++    for (const s of pool) {
++      const part = Math.min(s.available - s.take, scale * s.peerWidth)
++      s.take += part
++      amount -= part
++    }
++    pool = pool.filter((s) => s.available > s.take + 0.001)
++  }
++}
++
++export function expandGroupWidth(
++  root: Node,
++  groupId: string,
++  width: number,
++  floors: ReadonlyMap<string, number>
++): Node {
++  const steps: Step[] = []
++  function trace(node: Node, path: string, w: number): number | undefined {
++    if (node.type === 'leaf') {
++      return node.groupId === groupId ? w : undefined
++    }
++    const horizontal = node.direction === 'horizontal'
++    const floor = floors.get(path) ?? 0
++    const space = Math.max(0, w - 1)
++    const right = Math.max(space * (1 - (node.ratio ?? 0.5)), Math.min(floor, space * 0.85))
++    const left = space - right
++    for (const child of ['first', 'second'] as const) {
++      const first = child === 'first'
++      const result = trace(
++        node[child],
++        childPath(path, child),
++        horizontal ? (first ? left : right) : w
++      )
++      if (result === undefined) {
++        continue
++      }
++      const peer = first ? 'second' : 'first'
++      const peerWidth = first ? right : left
++      const limit = horizontal
++        ? Math.max(
++            first ? floor : 0,
++            minimum(node[peer], childPath(path, peer), floors),
++            singleColumn(node.first) && singleColumn(node.second) ? space * 0.15 : 0
++          )
++        : 0
++      steps.push({
++        node,
++        child,
++        width: w,
++        peerWidth,
++        available: horizontal ? Math.max(0, peerWidth - limit) : 0,
++        take: 0
++      })
++      return result
++    }
++    return undefined
++  }
++  const current = trace(root, '', width)
++  if (!current || current <= 0) {
++    return root
++  }
++  const left = steps.filter((s) => s.child === 'second' && s.available > 0)
++  const right = steps.filter((s) => s.child === 'first' && s.available > 0)
++  const capacity = (side: Step[]): number => side.reduce((sum, s) => sum + s.available, 0)
++  const l = capacity(left),
++    r = capacity(right)
++  const gain = Math.min(current, l + r)
++  if (gain < 1) {
++    return root
++  }
++  const fromLeft = Math.min(l, Math.max(gain / 2, gain - r))
++  distribute(left, fromLeft)
++  distribute(right, gain - fromLeft)
++
++  // Reconstruct from the leaf outwards. Only width borrowed farther out grows the parent.
++  let extra = gain
++  let result: Node | undefined
++  for (const s of steps) {
++    const next: Split = { ...s.node, [s.child]: result ?? s.node[s.child] }
++    if (s.node.direction === 'horizontal') {
++      extra -= s.take
++      const share = (s.peerWidth - s.take) / (s.width + extra - 1)
++      next.ratio = s.child === 'first' ? 1 - share : share
++      if (!(next.ratio > 0 && next.ratio < 1)) {
++        return root
++      }
++    }
++    result = next
++  }
++  return result ?? root
++}
++
++export function sameGroupLayout(a: Node, b: Node): boolean {
++  if (a === b) {
++    return true
++  }
++  if (a.type === 'leaf' || b.type === 'leaf') {
++    return a.type === 'leaf' && b.type === 'leaf' && a.groupId === b.groupId
++  }
++  return (
++    a.direction === b.direction &&
++    Math.abs((a.ratio ?? 0.5) - (b.ratio ?? 0.5)) < 0.000001 &&
++    sameGroupLayout(a.first, b.first) &&
++    sameGroupLayout(a.second, b.second)
++  )
++}
