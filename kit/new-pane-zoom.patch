@@ -1,0 +1,254 @@
+diff --git a/src/main/index.ts b/src/main/index.ts
+index e84d3bcc33274d07750a873ff879231de6414772..6be24471ea72931cc4f82eceeba807e2102196f5 100644
+--- a/src/main/index.ts
++++ b/src/main/index.ts
+@@ -21,6 +21,7 @@ import {
+ } from './startup/quit/mac-window-reopen'
+ import { mainProcessState as state } from './startup/main-process-state'
+ import { mainWindow } from './window/app-window-registry'
++import { registerSharedTerminalZoom } from './window/terminal-zoom-sharing'
+ import { sendToFocusedFullWindow, sendToMainWindow } from './window/app-window-routing'
+ import { runMainProcessPreflight } from './startup/main-process-preflight'
+ import { runWslHolderUninstallPreflight } from './startup/uninstall/wsl-holder-uninstall-preflight'
+@@ -185,6 +186,8 @@ function publishOsOpenedDocuments(): void {
+     })
+ }
+ 
++registerSharedTerminalZoom()
++
+ const handleMacAppActivation = createMacAppActivationHandler({
+   getWindow: () => mainWindow(),
+   requestActivation: () => requestDesktopActivation([], 'activate'),
+diff --git a/src/main/window/terminal-zoom-sharing.ts b/src/main/window/terminal-zoom-sharing.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..929ebbcd7558acf1fba7a734e6043ea2a0263894
+--- /dev/null
++++ b/src/main/window/terminal-zoom-sharing.ts
+@@ -0,0 +1,21 @@
++import { ipcMain } from 'electron'
++import { fullAppWindows } from './app-window-registry'
++
++export const SHARED_TERMINAL_ZOOM_CHANNEL = 'terminal:shared-zoom'
++
++/** Orca+: each window keeps its own pane sizes; this passes the one in use on, so a new window matches it. */
++export function registerSharedTerminalZoom(): void {
++  let shared: number | null = null
++  ipcMain.handle(SHARED_TERMINAL_ZOOM_CHANNEL, () => shared)
++  ipcMain.on(SHARED_TERMINAL_ZOOM_CHANNEL, (event, size: unknown) => {
++    if (size !== null && !(typeof size === 'number' && size >= 8 && size <= 32)) {
++      return
++    }
++    shared = size
++    for (const { window } of fullAppWindows()) {
++      if (window.webContents !== event.sender) {
++        window.webContents.send(SHARED_TERMINAL_ZOOM_CHANNEL, size)
++      }
++    }
++  })
++}
+diff --git a/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts b/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
+index 6230e99ff7cf35b9b2acefdb5df3e80d916570aa..a40a998988c90c6e0c3689e7613f269c599dc87c 100644
+--- a/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
++++ b/src/preload/api/window-ui/ui-bridge-clipboard-and-window-controls.ts
+@@ -29,6 +29,18 @@ import type { PreloadApi } from '../../api-types'
+ 
+ let clipboardRevision = 0
+ 
++// Asked for when the window opens, long before its first pane, so a new pane need not wait for an answer.
++let sharedTerminalZoom: number | null = null
++void ipcRenderer
++  .invoke('terminal:shared-zoom')
++  .then((size: number | null) => {
++    sharedTerminalZoom = size
++  })
++  .catch(() => {})
++ipcRenderer.on('terminal:shared-zoom', (_event, size: number | null) => {
++  sharedTerminalZoom = size
++})
++
+ function trackClipboardWrite<T>(write: Promise<T>): Promise<T> {
+   clipboardRevision++
+   return write
+@@ -121,6 +133,10 @@ export const uiClipboardAndWindowControlsApi = {
+   setCanJumpToQuestion: (can: boolean): void => {
+     ipcRenderer.send('terminal:can-jump-to-question', can)
+   },
++  getSharedTerminalZoom: (): number | null => sharedTerminalZoom,
++  shareTerminalZoom: (size: number | null): void => {
++    ipcRenderer.send('terminal:shared-zoom', size)
++  },
+   onAllTerminalZoom: (callback: (size: number | null) => void): (() => void) =>
+     subscribeToIpc('terminal:zoom-all', (_event: Electron.IpcRendererEvent, size: number | null) =>
+       callback(size)
+diff --git a/src/preload/api/window-ui/ui-command-event-api.ts b/src/preload/api/window-ui/ui-command-event-api.ts
+index fc3c21549627515399949f1e5ea72045d5ff0f11..e417d58af72fc999e4242937b4bf2c21b28a7817 100644
+--- a/src/preload/api/window-ui/ui-command-event-api.ts
++++ b/src/preload/api/window-ui/ui-command-event-api.ts
+@@ -319,6 +319,9 @@ export type UiCommandEventApi = {
+   onJumpToQuestion?: (callback: (step: 1 | -1) => void) => () => void
+   setCanJumpToQuestion?: (can: boolean) => void
+   onAllTerminalZoom?: (callback: (size: number | null) => void) => () => void
++  /** The size in use in the other windows; null follows the setting. */
++  getSharedTerminalZoom?: () => number | null
++  shareTerminalZoom?: (size: number | null) => void
+   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
+   onSystemResumed: (callback: () => void) => () => void
+ } & SleepingMailUiApi &
+diff --git a/src/renderer/src/components/terminal-pane/appearance/terminal-font-size-overrides.ts b/src/renderer/src/components/terminal-pane/appearance/terminal-font-size-overrides.ts
+index 594f633a014e39c29ac78a20d88655746c0d084d..0842717275f385b124e3bdb46b1591a6aec771e3 100644
+--- a/src/renderer/src/components/terminal-pane/appearance/terminal-font-size-overrides.ts
++++ b/src/renderer/src/components/terminal-pane/appearance/terminal-font-size-overrides.ts
+@@ -21,12 +21,67 @@ type LiveTarget = {
+   tabId: string
+   leafId: string
+   active: boolean
++  visible?: boolean
+   apply: (size: number) => void
+   fit: () => void
+ }
+ 
+ const pendingByTab = new Map<string, number>()
+ const readers = new Set<() => LiveTarget[]>()
++const known = new Set<string>()
++// The pane in use last. Its size outlives it, for the pane that replaces it. Null follows the setting.
++let recent: { leafId: string | null; size: number | null } | undefined
++
++export function rememberTerminalZoom(
++  leafId: string | null,
++  size = (leafId && getTerminalFontSizeOverride(leafId)) || null
++): void {
++  recent = { leafId, size }
++  window.api.ui.shareTerminalZoom?.(size)
++}
++
++// The size most panes on screen have; the pane in use decides a tie.
++function currentTerminalZoom(newLeafId: string, base: number): number | null {
++  const plain = (size: number | null | undefined): number | null =>
++    typeof size !== 'number' || size === base ? null : size
++  const shown = Array.from(readers)
++    .flatMap((read) => read())
++    .filter((pane) => pane.visible && pane.leafId !== newLeafId)
++    .map((pane) => ({ ...pane, size: plain(getTerminalFontSizeOverride(pane.leafId)) }))
++  const used = shown.find((pane) => pane.active) ?? recent
++  if (!used && !shown.length) {
++    return plain(window.api.ui.getSharedTerminalZoom?.())
++  }
++  const counts = new Map<number | null, number>()
++  // A new tab may already cover the pane that was in use.
++  const covered = used && !shown.some((pane) => pane.leafId === used.leafId) ? [used] : []
++  for (const pane of [...shown, ...covered]) {
++    const size = plain(pane.size)
++    counts.set(size, (counts.get(size) ?? 0) + 1)
++  }
++  let best = used ? plain(used.size) : null
++  for (const [size, count] of counts) {
++    if (count > (counts.get(best) ?? 0)) {
++      best = size
++    }
++  }
++  return best
++}
++
++/** A pane opened for the first time takes the size of the panes around it; a returning one keeps its own. */
++export function inheritTerminalZoom(leafId: string, base: number): void {
++  if (known.has(leafId)) {
++    return
++  }
++  known.add(leafId)
++  if (fontSizeByLeafId.has(leafId)) {
++    return
++  }
++  const size = currentTerminalZoom(leafId, base)
++  if (size !== null) {
++    setTerminalFontSizeOverride(leafId, size)
++  }
++}
+ 
+ export function registerZoomTargets(read: () => LiveTarget[]): () => void {
+   readers.add(read)
+@@ -59,6 +114,7 @@ export function zoomTerminalLeaf(leafId: string, direction: Direction, base: num
+   } else {
+     setTerminalFontSizeOverride(leafId, size)
+   }
++  rememberTerminalZoom(leafId)
+   return size
+ }
+ 
+@@ -108,6 +164,7 @@ export function zoomAllTerminals(
+       setTerminalFontSizeOverride(id, target)
+     }
+   }
++  rememberTerminalZoom(recent?.leafId ?? null, target)
+   let display: number | undefined
+   for (const pane of live) {
+     const size = getTerminalFontSizeOverride(pane.leafId) ?? base
+diff --git a/src/renderer/src/components/terminal-pane/appearance/useTerminalFontZoom.ts b/src/renderer/src/components/terminal-pane/appearance/useTerminalFontZoom.ts
+index 66183a6cc70cf058c7a6fb25175530d3b3083b23..66349f23799409a677ecc98753016baf8dafb483 100644
+--- a/src/renderer/src/components/terminal-pane/appearance/useTerminalFontZoom.ts
++++ b/src/renderer/src/components/terminal-pane/appearance/useTerminalFontZoom.ts
+@@ -5,7 +5,11 @@ import { subscribeTerminalZoom } from '@/app-shell/chrome/zoom-dispatch'
+ import { safeFit } from '@/lib/pane-manager/terminal-fit/pane-fit'
+ import { overridePendingPaneMetricOptions } from '@/lib/pane-manager/terminal-fit/pane-metric-options-deferral'
+ import { getPaneOwnedActiveHelperTextarea } from '../input/focus/regular-terminal-focus-ownership'
+-import { registerZoomTargets, zoomTerminalLeaf } from './terminal-font-size-overrides'
++import {
++  registerZoomTargets,
++  rememberTerminalZoom,
++  zoomTerminalLeaf
++} from './terminal-font-size-overrides'
+ 
+ type Pane = ReturnType<PaneManager['getPanes']>[number]
+ 
+@@ -48,6 +52,14 @@ export function useTerminalFontZoom({
+           dispatchZoomLevelChanged('terminal', percent)
+         })
+       : undefined
++    const remember = (): void => {
++      const pane = isActive ? managerRef.current?.getActivePane() : undefined
++      if (pane) {
++        rememberTerminalZoom(pane.leafId)
++      }
++    }
++    remember()
++    window.addEventListener('focus', remember)
+     const unregister = registerZoomTargets(() => {
+       const manager = managerRef.current
+       if (!manager) {
+@@ -58,11 +70,16 @@ export function useTerminalFontZoom({
+         tabId,
+         leafId: pane.leafId,
+         active: pane.id === selected,
++        visible:
++          pane.container.clientWidth > 0 &&
++          pane.container.checkVisibility({ visibilityProperty: true }),
+         apply: (size) => applySize(pane, size),
+         fit: () => safeFit(pane)
+       }))
+     })
+     return () => {
++      remember()
++      window.removeEventListener('focus', remember)
+       single?.()
+       unregister()
+     }
+diff --git a/src/renderer/src/components/terminal-pane/mounting/terminal-pane-created-handler.ts b/src/renderer/src/components/terminal-pane/mounting/terminal-pane-created-handler.ts
+index 6e52448135e6d43f7976f584e435a820ec45a609..222dd25845c84e541830d4c2df465ab708f47f52 100644
+--- a/src/renderer/src/components/terminal-pane/mounting/terminal-pane-created-handler.ts
++++ b/src/renderer/src/components/terminal-pane/mounting/terminal-pane-created-handler.ts
+@@ -1,4 +1,7 @@
+-import { claimPendingTerminalZoom } from '../appearance/terminal-font-size-overrides'
++import {
++  claimPendingTerminalZoom,
++  inheritTerminalZoom
++} from '../appearance/terminal-font-size-overrides'
+ import { syncPaneOutputCadences } from '../pty-transport/renderer-active-pty'
+ import type { ManagedPane, PaneSpawnHints } from '@/lib/pane-manager/pane-manager-types'
+ import { useAppStore } from '@/store/index'
+@@ -168,6 +171,7 @@ export function createTerminalPaneCreatedHandler(
+     })
+ 
+     claimPendingTerminalZoom(deps.tabId, pane.leafId)
++    inheritTerminalZoom(pane.leafId, settingsRef.current?.terminalFontSize ?? 14)
+     context.applyAppearance(manager, pane)
+     const onQueuedStartupSpawned = createQueuedStartupConsumer(
+       ptyDeps.startup,
