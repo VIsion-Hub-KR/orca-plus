@@ -6,8 +6,8 @@ owner: Vision Hub
 summary: "공식 Orca에 칸 정리와 확대, 상태 불빛, 질문 띠, 질문 이동을 더한 Windows·macOS용 앱입니다."
 tags: [Orca, Windows, macOS, Claude Code, Codex, Antigravity]
 created: "2026.12.25.(금) 오후 5:37"
-updated: "2026.12.29.(화) 오후 4:53"
-version: "zoom.34"
+updated: "2026.12.31.(목) 오후 9:56"
+version: "zoom.35"
 ---
 
 <callout>
@@ -23,7 +23,7 @@ version: "zoom.34"
 
 **3줄 요약**
 
-- Orca+는 공식 Orca에 14가지 기능을 더한 앱입니다. **[Windows용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.34/Orca%2B-1.4.324-windows.exe)** · **[맥용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.34/Orca%2B-1.4.324.dmg)**
+- Orca+는 공식 Orca에 15가지 기능을 더한 앱입니다. **[Windows용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.34/Orca%2B-1.4.324-windows.exe)** · **[맥용 받기](https://github.com/VIsion-Hub-KR/orca-plus/releases/download/v1.4.324-zoom.34/Orca%2B-1.4.324.dmg)**
 - 터미널 빈 곳을 두 번 클릭하면 한 칸이 2배로 넓어집니다. 세 번 클릭하면 3배로 넓어집니다.
 - 모든 변경은 Issue와 PR로 남깁니다. 현황판은 [#37](https://github.com/VIsion-Hub-KR/orca-plus/issues/37)입니다.
 </callout>
@@ -85,6 +85,7 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 | **탭 그룹 높이 맞추기** | 위아래 칸을 모두 같은 높이로 | Ctrl+Alt+O<br>맥 ⌘⌥O | 이전 도구 | [#2](https://github.com/VIsion-Hub-KR/orca-plus/issues/2) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#40](https://github.com/VIsion-Hub-KR/orca-plus/pull/40) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
 | **옆 칸으로 넘어가기** | 누를 때마다 다음 칸, 마지막 다음은 첫 칸 | Alt+\` · Alt+Shift+\`<br>맥 Option+Tab · Option+Shift+Tab | zoom.8 | [#9](https://github.com/VIsion-Hub-KR/orca-plus/issues/9) | [#47](https://github.com/VIsion-Hub-KR/orca-plus/pull/47) |
 | **모든 터미널 확대·축소** | 가려진 탭과 다른 창까지 한 번에 같은 크기로 | Ctrl+Alt+= · − · 0<br>맥 ⌘⌥+ · − · 0 | zoom.6 | [#3](https://github.com/VIsion-Hub-KR/orca-plus/issues/3) [#4](https://github.com/VIsion-Hub-KR/orca-plus/issues/4) [#5](https://github.com/VIsion-Hub-KR/orca-plus/issues/5) [#8](https://github.com/VIsion-Hub-KR/orca-plus/issues/8) | [#41](https://github.com/VIsion-Hub-KR/orca-plus/pull/41) [#42](https://github.com/VIsion-Hub-KR/orca-plus/pull/42) [#43](https://github.com/VIsion-Hub-KR/orca-plus/pull/43) [#46](https://github.com/VIsion-Hub-KR/orca-plus/pull/46) |
+| **새 칸도 지금 비율로** | 새로 여는 AI와 터미널을 화면의 다른 칸과 같은 글자 비율로 | 자동. 받기 파일에는 다음 판부터 | zoom.35 | [#111](https://github.com/VIsion-Hub-KR/orca-plus/issues/111) | [#PRNUM](https://github.com/VIsion-Hub-KR/orca-plus/pull/PRNUM) |
 | **금빛 = 작업 중** | AI가 답변을 만드는 칸과 탭을 금빛으로 | 자동. ESC로 멈추면 꺼지고 잠시 뒤 파란 불빛 | zoom.11 | [#16](https://github.com/VIsion-Hub-KR/orca-plus/issues/16) [#17](https://github.com/VIsion-Hub-KR/orca-plus/issues/17) [#22](https://github.com/VIsion-Hub-KR/orca-plus/issues/22) [#24](https://github.com/VIsion-Hub-KR/orca-plus/issues/24) [#85](https://github.com/VIsion-Hub-KR/orca-plus/issues/85) [#86](https://github.com/VIsion-Hub-KR/orca-plus/issues/86) | [#52](https://github.com/VIsion-Hub-KR/orca-plus/pull/52) [#53](https://github.com/VIsion-Hub-KR/orca-plus/pull/53) [#58](https://github.com/VIsion-Hub-KR/orca-plus/pull/58) [#60](https://github.com/VIsion-Hub-KR/orca-plus/pull/60) [#87](https://github.com/VIsion-Hub-KR/orca-plus/pull/87) [#88](https://github.com/VIsion-Hub-KR/orca-plus/pull/88) |
 | **파란 불빛 = 끝남** | 답변이 끝난 칸과 탭을 파란색으로. 뒤 작업이 남아 있어도 바로 켜짐 | 자동. 클릭하거나 입력하면 꺼짐 | zoom.9 | [#14](https://github.com/VIsion-Hub-KR/orca-plus/issues/14) [#85](https://github.com/VIsion-Hub-KR/orca-plus/issues/85) [#86](https://github.com/VIsion-Hub-KR/orca-plus/issues/86) [#92](https://github.com/VIsion-Hub-KR/orca-plus/issues/92) | [#51](https://github.com/VIsion-Hub-KR/orca-plus/pull/51) [#87](https://github.com/VIsion-Hub-KR/orca-plus/pull/87) [#88](https://github.com/VIsion-Hub-KR/orca-plus/pull/88) [#99](https://github.com/VIsion-Hub-KR/orca-plus/pull/99) |
 | **내 질문을 위에 고정** | 맨 아래까지 내려도 마지막 질문을 자르지 않고 표시 | 자동 | zoom.12 | [#18](https://github.com/VIsion-Hub-KR/orca-plus/issues/18) [#19](https://github.com/VIsion-Hub-KR/orca-plus/issues/19) [#20](https://github.com/VIsion-Hub-KR/orca-plus/issues/20) [#21](https://github.com/VIsion-Hub-KR/orca-plus/issues/21) [#23](https://github.com/VIsion-Hub-KR/orca-plus/issues/23) [#27](https://github.com/VIsion-Hub-KR/orca-plus/issues/27) | [#54](https://github.com/VIsion-Hub-KR/orca-plus/pull/54) [#55](https://github.com/VIsion-Hub-KR/orca-plus/pull/55) [#56](https://github.com/VIsion-Hub-KR/orca-plus/pull/56) [#57](https://github.com/VIsion-Hub-KR/orca-plus/pull/57) [#59](https://github.com/VIsion-Hub-KR/orca-plus/pull/59) [#63](https://github.com/VIsion-Hub-KR/orca-plus/pull/63) |
@@ -113,6 +114,17 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 가운데 칸은 양쪽으로 넓어집니다. 맨 왼쪽 칸은 오른쪽으로만, 맨 오른쪽 칸은 왼쪽으로만 넓어집니다. 옆 칸이 최소 폭에 도달하면 더 늘어나지 않습니다. 위아래로 쌓은 칸은 폭이 함께 바뀌고 높이는 유지됩니다.
 
 경계선을 끌면 원하는 폭으로 직접 조절할 수 있습니다. 모든 칸의 폭을 다시 맞추려면 Windows에서 **Ctrl+Alt+I**, 맥에서 **⌘⌥I**를 누르세요.
+
+## 새로 여는 칸의 글자 비율
+
+Claude Code, Codex, 안티그래비티를 새로 열면 지금 화면의 비율을 따라갑니다. 85%로 줄여 쓰는 중이면 새 칸도 85%로 열립니다. 새 탭, 칸 나누기, 새 창도 같습니다.
+
+![전에는 새 칸만 100%로 열렸고, 이제는 네 칸이 모두 86%입니다](https://raw.githubusercontent.com/VIsion-Hub-KR/orca-plus/assets/issue-111/newpane.svg)
+
+- 칸마다 비율이 다르면 화면에 보이는 칸들이 가장 많이 쓰는 비율을 따릅니다. 같은 수로 갈리면 방금 쓰던 칸을 따릅니다.
+- 이미 열려 있던 칸의 비율은 바뀌지 않습니다.
+- 앱을 껐다 켜면 모든 칸이 100%에서 다시 시작합니다.
+- 이 기능은 zoom.35에 들어 있습니다. 지금 받을 수 있는 설치 파일은 zoom.34입니다.
 
 ## 단축키
 
@@ -171,7 +183,7 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 
 1. 공식 Orca(`/Applications/Orca.app`)를 새 버전으로 업데이트합니다.
 2. 업데이트 도구가 새 소스에 패치를 얹고 빌드합니다.
-3. 숨긴 창에서 자동 시험 9종을 실행합니다. 하나라도 실패하면 지금 앱을 그대로 둡니다.
+3. 숨긴 창에서 자동 시험 10종을 실행합니다. 하나라도 실패하면 지금 앱을 그대로 둡니다.
 4. Orca+를 종료하면 새 판으로 교체합니다. 앱을 강제로 종료하지 않습니다.
 5. 10초쯤 기다렸다가 Orca+를 다시 엽니다. 이전 판은 하나 보관합니다.
 
@@ -188,11 +200,12 @@ Orca+는 저절로 업데이트되지 않습니다. 이 페이지에서 새 파�
 | `kit/finished-glow.patch` | 금빛과 파란 불빛 |
 | `kit/question-*.patch` | 질문 띠, 원 버튼, 질문 이동. 좁은 칸과 일반 화면 |
 | `kit/windows-*.patch` | Windows 단축키와 알림 이름 |
+| `kit/new-pane-zoom.patch` | 새로 여는 칸을 지금 화면 비율에 맞춤 |
 | `kit/dock-window.patch` | 독을 클릭해 새 창 열기 |
 | `kit/own-updates.patch` | 공식 업데이트가 Orca+를 덮어쓰지 않게 함 |
 | `kit/pack-win.mjs` | Windows 설치 파일 만들기. 맥 판과 같은 Electron을 넣고, 풀리지 않는 파일이 없는지 검사 |
 | `kit/plus-control.patch` | Orca+ 안의 화면 제어 |
-| `kit/*.cjs` | 자동 시험 9종, 화면이 죽지 않는지 보는 점검, 앱 포장 설정 |
+| `kit/*.cjs` | 자동 시험 10종, 화면이 죽지 않는지 보는 점검, 앱 포장 설정 |
 | `kit/electron.sh` | 화면이 죽는 Electron 판을 피함 |
 | `kit/sign.sh` | 모든 판을 같은 인증서로 서명 |
 | `kit/build.sh` | 공식 소스를 받아 패치, 빌드, 시험, 포장 |
@@ -300,6 +313,7 @@ bash ../orca-plus/kit/sign.sh setup
 | 2026-12-28 | 1.4.324 · zoom.31 | 독 아이콘을 클릭하면 새 창 열기 (맥) | 기능 | [#105](https://github.com/VIsion-Hub-KR/orca-plus/issues/105) | [#106](https://github.com/VIsion-Hub-KR/orca-plus/pull/106) |
 | 2026-12-28 | 1.4.324 · zoom.31 | 껐다 켜도 새 판으로 바뀌지 않을 때가 있음 | 버그 | [#107](https://github.com/VIsion-Hub-KR/orca-plus/issues/107) | [#108](https://github.com/VIsion-Hub-KR/orca-plus/pull/108) |
 | 2026-12-29 | 1.4.324 · zoom.34 | 터미널 빈 곳을 클릭해 한 칸만 바로 2배·3배로 넓히기 | 기능 | [#109](https://github.com/VIsion-Hub-KR/orca-plus/issues/109) | [#110](https://github.com/VIsion-Hub-KR/orca-plus/pull/110) |
+| 2026-12-31 | 1.4.324 · zoom.35 | 새로 여는 칸을 지금 화면 비율에 맞추기 | 기능 | [#111](https://github.com/VIsion-Hub-KR/orca-plus/issues/111) | [#PRNUM](https://github.com/VIsion-Hub-KR/orca-plus/pull/PRNUM) |
 
 zoom.27까지는 색이 반대였습니다. 위 기록의 색 이름은 그때의 색입니다.
 
@@ -311,6 +325,14 @@ zoom.13~19, 21, 22는 따로 설치하지 않고 다음 판에 합쳤습니다. 
 - Orca+는 Vision Hub가 따로 만든 비공식 변경판입니다. Lovecast Inc., Anthropic, OpenAI, Google과 관계가 없습니다.
 
 ## 작업로그
+
+<toggle>
+
+**zoom.35 · 2026.12.31.(목) · 새 칸도 지금 비율로**
+
+- 새로 여는 칸이 화면의 글자 비율을 따라가는 기능과 그림을 넣었습니다.
+- 자동 시험이 10종이 됐습니다. 받기 링크는 zoom.34 그대로입니다.
+</toggle>
 
 <toggle>
 
